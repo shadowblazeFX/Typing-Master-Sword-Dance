@@ -1,4 +1,6 @@
 import {GameMode, LearnLesson, TrainSubMode} from './types';
+import {getNextSentenceChunk} from './sentenceEngine';
+import {REAL_WORDS, WORD_COUNT} from './wordBank';
 
 export const LEARN_LESSONS: LearnLesson[] = [
   {
@@ -7,21 +9,8 @@ export const LEARN_LESSONS: LearnLesson[] = [
     keys: 'ASDF JKL',
     description: 'Anchor your fingers and strike cleanly from the center row.',
     drills: [
-      'asdf',
-      'jkl;',
-      'fjdk',
-      'slag',
-      'dash',
-      'fall',
-      'glad',
-      'flask',
-      'half',
-      'dask',
-      'kale',
-      'lad',
-      'ask',
-      'all',
-      'sad',
+      'asdf jkl dash fall glad flask half ask all sad flag lad hall jazz',
+      'ask a glad lad half a flask dash fall shall salad flag glass',
     ],
   },
   {
@@ -30,21 +19,8 @@ export const LEARN_LESSONS: LearnLesson[] = [
     keys: 'QWERTY UIOP',
     description: 'Reach upward smoothly without lifting your palms.',
     drills: [
-      'qwer',
-      'uiop',
-      'port',
-      'tire',
-      'quip',
-      'yore',
-      'wire',
-      'type',
-      'pure',
-      'true',
-      'quit',
-      'ripe',
-      'tour',
-      'pier',
-      'poet',
+      'qwer uiop port tire quip wire type pure true quit ripe tour pier poet',
+      'your quiet poet wrote pure poetry out prior to your trip up top',
     ],
   },
   {
@@ -53,21 +29,8 @@ export const LEARN_LESSONS: LearnLesson[] = [
     keys: 'ZXCV BNM',
     description: 'Build curling reach for crisp lower-row slashes.',
     drills: [
-      'zxcv',
-      'bnm',
-      'calm',
-      'cave',
-      'man',
-      'van',
-      'ban',
-      'zinc',
-      'zen',
-      'name',
-      'move',
-      'comb',
-      'nova',
-      'beam',
-      'vibe',
+      'zxcv bnm calm cave man van ban zinc zen name move comb nova beam vibe',
+      'brave men move back in calm noon venom zone vanish mix cabin',
     ],
   },
   {
@@ -76,157 +39,25 @@ export const LEARN_LESSONS: LearnLesson[] = [
     keys: 'A – Z',
     description: 'Cycle cleanly across every single letter of the alphabet.',
     drills: [
-      'abcd',
-      'efgh',
-      'ijkl',
-      'mnop',
-      'qrst',
-      'uvwx',
-      'yzab',
-      'azby',
-      'cxdw',
-      'evfu',
-      'gths',
-      'irjq',
-      'kplo',
-      'mn',
+      'the quick brown fox jumps over the lazy dog while sharp blades gleam',
+      'pack my box with five dozen liquor jugs as quiet winds cross the valley',
     ],
   },
   {
     id: 'rhythm-flow',
     title: 'Blade Rhythm',
-    keys: 'Fluid Combos',
-    description: 'Link balanced words into effortless combat cadences.',
+    keys: 'Real Sentences',
+    description: 'Build natural Monkeytype flow across full English lines.',
     drills: [
-      'wind',
-      'steel',
-      'blade',
-      'slash',
-      'focus',
-      'swift',
-      'grace',
-      'strike',
-      'parry',
-      'dance',
-      'honor',
-      'crest',
-      'tempo',
-      'still',
+      'calm focus turns every quiet breath into a swift and steady strike',
+      'true mastery arrives when your hands move with effortless clarity',
     ],
   },
 ];
 
-export const COMBAT_WORDS_EASY = [
-  'cut',
-  'arc',
-  'run',
-  'zen',
-  'ash',
-  'sky',
-  'fog',
-  'oak',
-  'bow',
-  'ice',
-  'rim',
-  'jaw',
-  'vex',
-  'zip',
-  'kit',
-  'axe',
-  'bay',
-  'dew',
-  'elf',
-  'fin',
-  'gem',
-  'hex',
-  'ink',
-  'joy',
-];
-
-export const COMBAT_WORDS_MEDIUM = [
-  'blade',
-  'slash',
-  'steel',
-  'swift',
-  'frost',
-  'ember',
-  'storm',
-  'guard',
-  'parry',
-  'lance',
-  'crest',
-  'lotus',
-  'drake',
-  'ghost',
-  'flash',
-  'pivot',
-  'sweep',
-  'flame',
-  'ridge',
-  'night',
-  'lunar',
-  'forge',
-  'valor',
-  'glide',
-  'drift',
-  'thorn',
-  'spark',
-  'shade',
-];
-
-export const COMBAT_WORDS_HARD = [
-  'horizon',
-  'eclipse',
-  'crescent',
-  'phantom',
-  'tempest',
-  'bastion',
-  'crimson',
-  'shatter',
-  'sovereign',
-  'thunder',
-  'whirlwind',
-  'glacier',
-  'lantern',
-  'obsidian',
-  'sanctuary',
-  'requiem',
-  'cyclone',
-  'avalanche',
-  'monsoon',
-  'vanguard',
-  'discipline',
-  'silhouettes',
-  'cataclysm',
-];
-
 const BIGRAMS = [
-  'th',
-  'he',
-  'in',
-  'er',
-  'an',
-  're',
-  'on',
-  'at',
-  'en',
-  'nd',
-  'ti',
-  'es',
-  'or',
-  'te',
-  'of',
-  'st',
-  'ar',
-  'al',
-  'le',
-  'is',
-  'it',
-  'ch',
-  'sh',
-  'qu',
-  'zx',
-  'pl',
+  'th', 'he', 'in', 'er', 'an', 're', 'on', 'at', 'en', 'nd', 'ti', 'es', 'or',
+  'te', 'of', 'st', 'ar', 'al', 'le', 'is', 'it', 'ch', 'sh', 'qu', 'wh', 'pl',
 ];
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
@@ -259,36 +90,56 @@ export const FINGER_MAP: Record<string, string> = {
   l: 'Right Ring',
   p: 'Right Pinky',
   ';': 'Right Pinky',
+  ' ': 'Thumb',
 };
 
 export const MODE_INFO: {id: GameMode; label: string; tagline: string}[] = [
   {id: 'campaign', label: 'Campaign', tagline: 'Battle squads & Boss Monsters'},
-  {id: 'learn', label: 'Learn', tagline: 'Guided alphabet & finger drills'},
-  {id: 'train', label: 'Train', tagline: 'Speed, bigrams & weak-key focus'},
+  {id: 'learn', label: 'Learn', tagline: 'Guided alphabet & finger lines'},
+  {id: 'train', label: 'Train', tagline: '3,400+ real words & weak keys'},
   {id: 'boss_rush', label: 'Boss Rush', tagline: 'Six bosses back-to-back'},
   {id: 'endless', label: 'Endless', tagline: 'Survive escalating waves'},
-  {id: 'zen', label: 'Zen Dance', tagline: 'Calm flow through all 108 moves'},
+  {id: 'zen', label: 'Zen Dance', tagline: 'Calm flow through 108 moves'},
 ];
 
 export const TRAIN_MODES: {id: TrainSubMode; label: string}[] = [
-  {id: 'letters', label: 'Letters'},
-  {id: 'bigrams', label: 'Bigrams'},
-  {id: 'words', label: 'Words'},
+  {id: 'words', label: 'Sentences'},
   {id: 'weak_keys', label: 'Weak Keys'},
+  {id: 'bigrams', label: 'Bigrams'},
+  {id: 'letters', label: 'Letters'},
 ];
 
-export function generateNextTarget(
+function buildWeakKeyLine(weakKeys: Record<string, number>): string {
+  const sorted = Object.entries(weakKeys)
+    .filter(([k]) => /^[a-z]$/.test(k))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([k]) => k);
+
+  if (sorted.length === 0) {
+    return getNextSentenceChunk().text;
+  }
+
+  // Pull REAL English words from the 3,400+ word bank that contain the user's weak keys!
+  const matched = REAL_WORDS.filter((w) => sorted.some((k) => w.includes(k)));
+  const pool = matched.length >= 16 ? matched : REAL_WORDS;
+  const words: string[] = [];
+  for (let i = 0; i < 18; i++) {
+    words.push(pool[Math.floor(Math.random() * pool.length)]);
+  }
+  return words.join(' ');
+}
+
+export function generateStreamChunk(
   mode: GameMode,
   opts: {
-    wave: number;
     step: number;
     lessonId: string;
     trainSubMode: TrainSubMode;
     weakKeys: Record<string, number>;
-    previous?: string;
   }
 ): string {
-  const {wave, step, lessonId, trainSubMode, weakKeys, previous} = opts;
+  const {step, lessonId, trainSubMode, weakKeys} = opts;
 
   if (mode === 'learn') {
     const lesson = LEARN_LESSONS.find((l) => l.id === lessonId) ?? LEARN_LESSONS[0];
@@ -297,49 +148,27 @@ export function generateNextTarget(
 
   if (mode === 'train') {
     if (trainSubMode === 'letters') {
-      // Single bold 1cm letter or clean 4-letter block so players keep rapid strike rhythm.
-      const idx = (step * 5 + Math.floor(Math.random() * 26)) % ALPHABET.length;
-      const ch = ALPHABET[idx];
-      return ch === previous ? ALPHABET[(idx + 1) % 26] : ch;
+      const letters: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        letters.push(ALPHABET[Math.floor(Math.random() * ALPHABET.length)]);
+      }
+      return letters.join(' ');
     }
     if (trainSubMode === 'bigrams') {
-      return BIGRAMS[(step * 3 + Math.floor(Math.random() * BIGRAMS.length)) % BIGRAMS.length];
+      const pairs: string[] = [];
+      for (let i = 0; i < 16; i++) {
+        pairs.push(BIGRAMS[Math.floor(Math.random() * BIGRAMS.length)]);
+      }
+      return pairs.join(' ');
     }
     if (trainSubMode === 'weak_keys') {
-      const sorted = Object.entries(weakKeys)
-        .filter(([k]) => /^[a-z]$/.test(k))
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 6)
-        .map(([k]) => k);
-      if (sorted.length > 0) {
-        let out = '';
-        for (let i = 0; i < 4; i++) {
-          out += sorted[Math.floor(Math.random() * sorted.length)];
-        }
-        return out;
-      }
-      return ALPHABET[step % ALPHABET.length];
+      return buildWeakKeyLine(weakKeys);
     }
   }
 
-  if (mode === 'zen') {
-    const pool = [...COMBAT_WORDS_EASY, ...COMBAT_WORDS_MEDIUM];
-    return pool[(step * 3 + Math.floor(Math.random() * pool.length)) % pool.length];
-  }
-
-  // Campaign / Boss Rush / Endless / Train Words
-  if (mode === 'boss_rush' || wave >= 6) {
-    const pool = wave >= 9 ? COMBAT_WORDS_HARD : [...COMBAT_WORDS_MEDIUM, ...COMBAT_WORDS_HARD];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    return pick === previous ? pool[(pool.indexOf(pick) + 1) % pool.length] : pick;
-  }
-
-  const pool =
-    wave <= 2
-      ? COMBAT_WORDS_EASY
-      : wave <= 5
-        ? [...COMBAT_WORDS_EASY, ...COMBAT_WORDS_MEDIUM]
-        : COMBAT_WORDS_MEDIUM;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  return pick === previous ? pool[(pool.indexOf(pick) + 1) % pool.length] : pick;
+  // Campaign / Boss Rush / Endless / Zen / Train Sentences:
+  // Fresh live internet quotes & Wikipedia sentences backed by 3,400+ real English words!
+  return getNextSentenceChunk().text;
 }
+
+export const TOTAL_DICTIONARY_WORDS = WORD_COUNT;

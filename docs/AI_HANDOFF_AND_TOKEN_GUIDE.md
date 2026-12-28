@@ -45,7 +45,7 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.0.0` (Initial Build + APK v1 Release Pipeline)
+- **Current Version**: `v1.1.0` (PC-Game Painted Sprites + Monkeytype Full-Line + Live 3,400-Word Engine)
 - **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.0.0`
 - **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.apk`)
 
@@ -54,16 +54,19 @@
 - `metadata.json` — App name and description.
 - `src/index.css` — Tailwind v4 import, font utilities, shake/callout animations, safe-area padding.
 - `src/main.tsx` — React mount + service worker registration.
-- `src/App.tsx` — Game state machine (`TITLE | PLAYING | PAUSED | SUMMARY`), strictly 2 top-corner buttons, input routing, combat tick wiring.
+- `src/App.tsx` — Game state machine (`TITLE | PLAYING | PAUSED | SUMMARY`), strictly 2 top-corner buttons, continuous Monkeytype stream & word-break move triggers.
 - `src/game/types.ts` — Shared TypeScript interfaces for modes, moves, enemies, arena state, particles, and persisted profile.
 - `src/game/moves.ts` — **108 distinct sword moves** across 6 styles (18 each) mapped to 18 VFX patterns and 8 motion types.
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
-- `src/game/drills.ts` — Typing content & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
+- `src/game/sprites.ts` — Chroma-key + despill + tight-trim PC-game sprite loader with white hit-flash & colored archetype tint caches.
+- `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
+- `src/game/sentenceEngine.ts` — Live internet sentence prefetch queue (`dummyjson.com/quotes/random` + Wikipedia random summary) with seamless 3,400-word offline fallback.
+- `src/game/drills.ts` — Multi-word line generators & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
 - `src/game/audio.ts` — Synthesized Web Audio API foley (slashes, steel clashes, thunder, chimes, parries, boss roars).
 - `src/game/storage.ts` — `localStorage` persistence for stats, weak keys, unlocked moves, lesson mastery, and `1cm` font preference.
-- `src/game/renderer.ts` — High-FPS 2D Canvas renderer: articulated swordsman/soldiers/bosses, 18 distinct VFX patterns, weather, hitstop, shake.
+- `src/game/renderer.ts` — High-FPS 2D Canvas renderer: PC-game painted character sprites, 18 distinct VFX patterns, weather, hitstop, shake.
 - `src/components/ArenaCanvas.tsx` — Canvas host + `requestAnimationFrame` loop + minimal in-arena HP/Wave/Combo strip (no extra buttons).
-- `src/components/TypingDeck.tsx` — Lower 1/3 typing area (`1cm` default font height), hidden native mobile keyboard input, optional built-in Touch Keypad.
+- `src/components/TypingDeck.tsx` — Lower 1/3 Monkeytype-style full-line scrolling typing deck (`1cm` default font height), amber caret, native mobile keyboard input, optional built-in Touch Keypad.
 - `src/components/MenuDrawer.tsx` — Top-Left Menu drawer: Modes, Learn Lessons, Font Size (`0.6cm–1.4cm`), Audio, Touch Keypad, Stage, 108-Move Codex (with live preview strike), Stats & Weak Keys.
 - `src/components/TitleOverlay.tsx` — Atmospheric start screen over live animated arena.
 - `src/components/PauseModal.tsx` — Top-Right Pause overlay with quick resume, restart, font size, sound, and mode switch.
@@ -72,7 +75,7 @@
 - `public/sw.js` — Offline service worker cache.
 - `capacitor.config.json` — Android Capacitor packaging config.
 - `.github/workflows/release-apk-v1.yml` — Automated Android APK v1 build & GitHub Release workflow.
-- `src/assets/images/` — 4 generated 16:9 stage backgrounds (`arena_bamboo_courtyard`, `arena_crimson_citadel`, `arena_storm_peak`, `arena_sakura_shrine`) + 1 app emblem (`emblem_sword_crest`).
+- `src/assets/images/` — 4 stage backgrounds + 1 sword crest + **6 PC-game character sprites** (`char_hero_ronin`, `char_soldier_ashigaru`, `char_soldier_spearman`, `char_boss_oni`, `char_boss_kitsune`, `char_boss_shogun`).
 
 ---
 
@@ -90,4 +93,9 @@
 - **2026-12-28 — APK v1 Workflow Hardening & Release Prep**:
   - Updated `.github/workflows/release-apk-v1.yml` for Node 22, Java 21, Capacitor 7, explicit `ANDROID_HOME`, and `npm install --legacy-peer-deps` (repo uses `bun.lock`, no `package-lock.json`).
   - Set `package.json` name to `typing-master-sword-dance` and version to `1.0.0`.
+- **2026-12-28 — v1.1.0 Painted PC-Game Characters + Monkeytype Lines + 3,400 Words**:
+  - Replaced procedural stick/vector figures with 6 generated PC-game painted character sprites (`char_hero_ronin`, `char_soldier_ashigaru`, `char_soldier_spearman`, `char_boss_oni`, `char_boss_kitsune`, `char_boss_shogun`) keyed cleanly at runtime via `src/game/sprites.ts` (despill, tight floor trim, white hit-flash, colored archetype variants).
+  - Upgraded `TypingDeck` to a Monkeytype-style multi-line scrolling paragraph viewer with vertical amber caret while preserving the `1cm` default letter height.
+  - Added `src/game/wordBank.ts` (3,400 unique real English words) and `src/game/sentenceEngine.ts` (live internet quote/Wikipedia prefetch queue with seamless local fallback).
+  - Every keystroke slashes and every word break triggers one of the 108 named sword moves.
 

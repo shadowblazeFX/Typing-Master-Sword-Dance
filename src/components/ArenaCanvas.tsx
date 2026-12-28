@@ -11,6 +11,7 @@ import {
   SwordMove,
 } from '../game/types';
 import {createAmbientPool, renderArena} from '../game/renderer';
+import {preloadAllGameSprites} from '../game/sprites';
 
 export interface ArenaHandle {
   triggerStrike: (move: SwordMove, damage: number, isFinisher: boolean) => boolean;
@@ -115,8 +116,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       afterimageTick: 0,
     });
 
-    // Preload background stage art
+    // Preload background stage art + chroma-keyed PC-game character sprites
     useEffect(() => {
+      preloadAllGameSprites();
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
       img.src = props.stage.imageUrl;

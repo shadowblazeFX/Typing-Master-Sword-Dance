@@ -7,9 +7,19 @@ import {PauseModal} from './components/PauseModal';
 import {TitleOverlay} from './components/TitleOverlay';
 import {TypingDeck} from './components/TypingDeck';
 import {sound} from './game/audio';
-import {generateNextTarget, LEARN_LESSONS, MODE_INFO} from './game/drills';
+import {
+  generateStreamChunk,
+  LEARN_LESSONS,
+  MODE_INFO,
+  TOTAL_DICTIONARY_WORDS,
+} from './game/drills';
 import {BOSS_ARCHETYPES, getStage, pickCampaignEnemy, SOLDIER_ARCHETYPES} from './game/enemies';
 import {pickMoveForCombo} from './game/moves';
+import {
+  prefetchLiveSentences,
+  SentenceSource,
+  subscribeSentenceStatus,
+} from './game/sentenceEngine';
 import {loadProfile, saveProfile} from './game/storage';
 import {
   EnemyArchetype,
@@ -34,15 +44,17 @@ export default function App() {
 
   const [mode, setMode] = useState<GameMode>(profile.prefs.lastMode);
   const [wave, setWave] = useState(1);
-  const [step, setStep] = useState(0);
+  const [chunkStep, setChunkStep] = useState(0);
+  const [wordStep, setWordStep] = useState(0);
   const [playerHp, setPlayerHp] = useState(PLAYER_MAX_HP);
   const [enemyHp, setEnemyHp] = useState(100);
   const [enemyMaxHp, setEnemyMaxHp] = useState(100);
   const [activeEnemy, setActiveEnemy] = useState<EnemyArchetype>(SOLDIER_ARCHETYPES[0]);
 
-  const [target, setTarget] = useState('wind');
+  const [streamText, setStreamText] = useState('');
   const [typedIndex, setTypedIndex] = useState(0);
   const [mistakePulse, setMistakePulse] = useState(0);
+  const [sentenceSource, setSentenceSource] = useState<SentenceSource>('local');
 
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
@@ -65,7 +77,13 @@ export default function App() {
     sound.setEnabled(profile.prefs.soundEnabled);
   }, [profile.prefs.soundEnabled]);
 
-  // Persist profile on changes
+  // Prefetch live internet sentences immediately at boot
+  useEffect(() => {
+    const unsub = subscribeSentenceStatus((src) => setSentenceSource(src));
+    void prefetchLiveSentences(6);
+    return unsub;
+  }, []);
+
   const updateProfile = useCallback((updater: (prev: PlayerProfile) => PlayerProfile) => {
     setProfile((prev) => {
       const next = updater(prev);
@@ -112,12 +130,20 @@ export default function App() {
     arenaRef.current?.spawnEnemy(archetype, hpMult);
   }, []);
 
-  // Spawn an idle sparring enemy behind the title overlay so the arena feels alive immediately.
+  // Spawn an iconic Oni Warlord boss behind the title screen + seed preview lines
   useEffect(() => {
+    const initial = generateStreamChunk('campaign', {
+      step: 0,
+      lessonId: profile.prefs.learnLessonId,
+      trainSubMode: profile.prefs.trainSubMode,
+      weakKeys: profile.stats.weakKeys,
+    });
+    setStreamText(initial);
     const timer = window.setTimeout(() => {
       arenaRef.current?.spawnEnemy(BOSS_ARCHETYPES[0], 1);
-    }, 80);
+    }, 100);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const startSession = useCallback(
@@ -131,7 +157,8 @@ export default function App() {
       setMenuOpen(false);
       setSummary(null);
       setWave(1);
-      setStep(0);
+      setChunkStep(1);
+      setWordStep(0);
       setPlayerHp(PLAYER_MAX_HP);
       setCombo(0);
       setMaxCombo(0);
@@ -147,14 +174,19 @@ export default function App() {
       setTypedIndex(0);
       setStartedAt(Date.now());
 
-      const firstTarget = generateNextTarget(targetMode, {
-        wave: 1,
+      const firstChunk = generateStreamChunk(targetMode, {
         step: 0,
         lessonId: profile.prefs.learnLessonId,
         trainSubMode: profile.prefs.trainSubMode,
         weakKeys: profile.stats.weakKeys,
       });
-      setTarget(firstTarget);
+      const secondChunk = generateStreamChunk(targetMode, {
+        step: 1,
+        lessonId: profile.prefs.learnLessonId,
+        trainSubMode: profile.prefs.trainSubMode,
+        weakKeys: profile.stats.weakKeys,
+      });
+      setStreamText(`${firstChunk} ${secondChunk}`);
 
       arenaRef.current?.resetArena();
       spawnWaveEnemy(targetMode, 1);
@@ -238,7 +270,6 @@ export default function App() {
         },
       }));
 
-      // Victory check for Campaign & Boss Rush
       if (mode === 'campaign' && wave >= CAMPAIGN_TOTAL_WAVES) {
         window.setTimeout(() => finalizeSession(true, wave, nextDefeated), 480);
         return;
@@ -248,7 +279,6 @@ export default function App() {
         return;
       }
 
-      // Advance wave & slight breath heal on boss slay
       const nextWave = wave + 1;
       setWave(nextWave);
       if (archetype.kind === 'boss' && mode !== 'zen') {
@@ -288,7 +318,6 @@ export default function App() {
       setDamageDealt((d) => d + dmg);
       setScore((s) => s + dmg * 2);
 
-      // Unlock move in Move Codex
       if (!profile.stats.unlockedMoves.includes(move.id)) {
         setNewMovesUnlocked((n) => n + 1);
         updateProfile((p) => ({
@@ -313,7 +342,7 @@ export default function App() {
       const ch = rawChar.toLowerCase();
       if (ch.length !== 1) return;
 
-      const expected = (target[typedIndex] ?? '').toLowerCase();
+      const expected = (streamText[typedIndex] ?? '').toLowerCase();
       if (!expected) return;
 
       if (ch === expected) {
@@ -322,25 +351,33 @@ export default function App() {
         setCombo(nextCombo);
         setMaxCombo((m) => Math.max(m, nextCombo));
         setCorrectChars((c) => c + 1);
+        setTypedIndex(nextIdx);
 
-        if (nextIdx >= target.length) {
-          // Completed sequence -> Unleash one of the 108 named Sword Moves!
-          const isFinisher = nextCombo > 0 && nextCombo % 8 === 0;
-          const move = pickMoveForCombo(nextCombo, step, isFinisher);
+        // Keep continuous Monkeytype stream topped up with fresh internet sentences / 3,400+ words!
+        if (streamText.length - nextIdx < 80) {
+          const nextStep = chunkStep + 1;
+          setChunkStep(nextStep);
+          const extra = generateStreamChunk(mode, {
+            step: nextStep,
+            lessonId: profile.prefs.learnLessonId,
+            trainSubMode: profile.prefs.trainSubMode,
+            weakKeys: profile.stats.weakKeys,
+          });
+          setStreamText((prev) => `${prev} ${extra}`);
+        }
+
+        // Finishing every word (pressing space or punctuation boundary) unleashes one of 108 Sword Moves!
+        const isWordBreak = expected === ' ' || expected === '.' || expected === ',';
+        if (isWordBreak) {
+          const nextWordStep = wordStep + 1;
+          setWordStep(nextWordStep);
+          const isFinisher = nextWordStep % 4 === 0;
+          const move = pickMoveForCombo(nextCombo, nextWordStep, isFinisher);
           executeMove(move, isFinisher);
 
-          const nextStep = step + 1;
-          setStep(nextStep);
-          setTypedIndex(0);
-
-          // Mark Learn lesson completed after cycling all drills once
-          if (mode === 'learn') {
+          if (mode === 'learn' && nextWordStep >= 10) {
             const lesson = LEARN_LESSONS.find((l) => l.id === profile.prefs.learnLessonId);
-            if (
-              lesson &&
-              nextStep >= lesson.drills.length &&
-              !profile.stats.completedLessons.includes(lesson.id)
-            ) {
+            if (lesson && !profile.stats.completedLessons.includes(lesson.id)) {
               updateProfile((p) => ({
                 ...p,
                 stats: {
@@ -350,25 +387,13 @@ export default function App() {
               }));
             }
           }
-
-          const nextTarget = generateNextTarget(mode, {
-            wave,
-            step: nextStep,
-            lessonId: profile.prefs.learnLessonId,
-            trainSubMode: profile.prefs.trainSubMode,
-            weakKeys: profile.stats.weakKeys,
-            previous: target,
-          });
-          setTarget(nextTarget);
         } else {
-          // Fast crisp keystroke slash & audio feedback
-          setTypedIndex(nextIdx);
+          // Every single keystroke fires a rapid crisp blade slash + sparks
           sound.playKeyStrike(nextCombo);
           arenaRef.current?.triggerQuickSlash('#fde68a');
           setScore((s) => s + 10);
         }
       } else {
-        // Mistype: shake 1cm letters, reset combo, record weak key
         sound.playError();
         setCombo(0);
         setErrorChars((e) => e + 1);
@@ -388,6 +413,7 @@ export default function App() {
       }
     },
     [
+      chunkStep,
       combo,
       executeMove,
       menuOpen,
@@ -397,11 +423,10 @@ export default function App() {
       profile.stats.completedLessons,
       profile.stats.weakKeys,
       screen,
-      step,
-      target,
+      streamText,
       typedIndex,
       updateProfile,
-      wave,
+      wordStep,
     ]
   );
 
@@ -443,9 +468,7 @@ export default function App() {
   };
 
   const handlePreviewMove = (move: SwordMove) => {
-    if (screen === 'TITLE') {
-      setScreen('PLAYING');
-    } else if (screen === 'PAUSED') {
+    if (screen === 'TITLE' || screen === 'PAUSED') {
       setScreen('PLAYING');
     }
     executeMove(move, move.style === 'Sovereign Finishers', 18);
@@ -478,7 +501,7 @@ export default function App() {
         <Pause className="w-5 h-5" />
       </button>
 
-      {/* Upper 2/3: Swordsman vs Soldiers & Boss Monsters Combat Arena */}
+      {/* Upper 2/3: Swordsman vs Soldiers & Boss Monsters PC-Game Combat Arena */}
       <section className="flex-[2] min-h-0 w-full">
         <ArenaCanvas
           ref={arenaRef}
@@ -509,21 +532,22 @@ export default function App() {
         />
       </section>
 
-      {/* Lower 1/3: High-Visibility 1cm Default Alphabet / Typing Deck */}
+      {/* Lower 1/3: Monkeytype-Style Full-Line Scrolling Typing Deck (1cm Default Height) */}
       <section className="flex-[1] min-h-0 w-full">
         <TypingDeck
-          target={target}
+          text={streamText}
           typedIndex={typedIndex}
           fontSizeCm={profile.prefs.fontSizeCm}
           mode={mode}
           mistakePulse={mistakePulse}
           touchKeypad={profile.prefs.touchKeypad}
           disabled={screen !== 'PLAYING' || menuOpen}
+          sentenceSource={sentenceSource}
+          wordCount={TOTAL_DICTIONARY_WORDS}
           onCharInput={handleCharInput}
         />
       </section>
 
-      {/* Title Screen */}
       {screen === 'TITLE' && !menuOpen && (
         <TitleOverlay
           selectedMode={mode}
@@ -532,7 +556,6 @@ export default function App() {
         />
       )}
 
-      {/* Pause Modal */}
       <PauseModal
         open={screen === 'PAUSED' && !menuOpen}
         fontSizeCm={profile.prefs.fontSizeCm}
@@ -541,12 +564,9 @@ export default function App() {
         onRestart={() => startSession(mode)}
         onToggleSound={handleToggleSound}
         onChangeFontSize={handleChangeFontSize}
-        onOpenMenu={() => {
-          setMenuOpen(true);
-        }}
+        onOpenMenu={() => setMenuOpen(true)}
       />
 
-      {/* End Summary Modal */}
       {screen === 'SUMMARY' && !menuOpen && (
         <EndModal
           summary={summary}
@@ -555,7 +575,6 @@ export default function App() {
         />
       )}
 
-      {/* Slide-over Menu Drawer (Modes, Learn Lessons, 108-Move Codex, Setup, Stats) */}
       <MenuDrawer
         open={menuOpen}
         mode={mode}
