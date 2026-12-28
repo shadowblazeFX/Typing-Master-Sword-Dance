@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.2.0` (True-Contact Combat + Fighting-Game Enemy AI + Rare Moves + Achievements + Single-Line 2x Deck)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.2.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.2.0.apk`)
+- **Current Version**: `v1.3.0` (Shadow Fight–Style Articulated Skeletal Fighters + Live Blade-Tip Trails)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.3.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.3.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -59,24 +59,24 @@
 - `src/game/moves.ts` — **120 distinct sword moves** (including Rare Mythic Arts) across 6 styles with 22 VFX patterns & shuffled deck.
 - `src/game/achievements.ts` — 9 persistent achievements (Untouchable, Flawless Slayer boss clear, Campaign Ghost, Steel Precision, Parry Legend, etc.).
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
-- `src/game/sprites.ts` — Chroma-key + despill + tight-trim PC-game sprite loader with white hit-flash & colored archetype tint caches.
+- `src/game/fighterRig.ts` — *Shadow Fight*–style articulated skeletal martial-arts rig (14 poses, `snapRigForStrike` coiled windups, auto-grounded foot placement, flowing cloth scarf physics, rim-lit armor silhouettes, animated Kitsune tails, symmetric weapons, and world-space blade-tip motion-blur ribbon buffer).
 - `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
 - `src/game/sentenceEngine.ts` — Live internet sentence prefetch queue (`dummyjson.com/quotes/random` + Wikipedia random summary) with seamless 3,400-word offline fallback.
 - `src/game/drills.ts` — Multi-word line generators & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
 - `src/game/audio.ts` — Synthesized Web Audio API foley (slashes, steel clashes, thunder, chimes, parries, boss roars).
 - `src/game/storage.ts` — `localStorage` persistence for stats, weak keys, unlocked moves, lesson mastery, and `1cm` font preference.
-- `src/game/renderer.ts` — High-FPS 2D Canvas renderer: PC-game painted character sprites, 18 distinct VFX patterns, weather, hitstop, shake.
-- `src/components/ArenaCanvas.tsx` — Canvas host + `requestAnimationFrame` loop + minimal in-arena HP/Wave/Combo strip (no extra buttons).
-- `src/components/TypingDeck.tsx` — Lower 1/3 Monkeytype-style full-line scrolling typing deck (`1cm` default font height), amber caret, native mobile keyboard input, optional built-in Touch Keypad.
-- `src/components/MenuDrawer.tsx` — Top-Left Menu drawer: Modes, Learn Lessons, Font Size (`0.6cm–1.4cm`), Audio, Touch Keypad, Stage, 108-Move Codex (with live preview strike), Stats & Weak Keys.
+- `src/game/renderer.ts` — High-FPS 2D Canvas renderer: articulated skeletal fighters + pose-matched afterimages, 22 distinct VFX patterns, enemy attack VFX, quick-slash ribbons, weather, hitstop, shake.
+- `src/components/ArenaCanvas.tsx` — Canvas host + `requestAnimationFrame` loop driving hero/enemy skeletal rigs, windup-to-slash combos, blade-tip clash range, and minimal in-arena HP/Wave/Combo strip (no extra buttons).
+- `src/components/TypingDeck.tsx` — Lower 1/3 single-line 2× tall horizontal scrolling typing bar (`1cm` default font height), amber caret, native mobile keyboard input, optional built-in Touch Keypad.
+- `src/components/MenuDrawer.tsx` — Top-Left Menu drawer: Modes, Learn Lessons, Font Size (`0.6cm–1.4cm`), Audio, Touch Keypad, Stage, 120-Move Codex (with live preview strike), Achievements, Stats & Weak Keys.
 - `src/components/TitleOverlay.tsx` — Atmospheric start screen over live animated arena.
 - `src/components/PauseModal.tsx` — Top-Right Pause overlay with quick resume, restart, font size, sound, and mode switch.
 - `src/components/EndModal.tsx` — Victory/Defeat summary with WPM, accuracy, combo, damage, and replay controls.
 - `public/manifest.webmanifest` — Landscape PWA manifest.
 - `public/sw.js` — Offline service worker cache.
 - `capacitor.config.json` — Android Capacitor packaging config.
-- `.github/workflows/release-apk-v1.yml` — Automated Android APK v1 build & GitHub Release workflow.
-- `src/assets/images/` — 4 stage backgrounds + 1 sword crest + **6 PC-game character sprites** (`char_hero_ronin`, `char_soldier_ashigaru`, `char_soldier_spearman`, `char_boss_oni`, `char_boss_kitsune`, `char_boss_shogun`).
+- `.github/workflows/release-apk-v1.yml` — Automated Android APK release workflow.
+- `src/assets/images/` — 4 stage backgrounds + 1 sword crest (unused static character JPGs removed in `v1.3.0`).
 
 ---
 
@@ -110,4 +110,10 @@
   - Added Flawless Word Special moves, 3x flawless-streak **Rare Mythic Arts**, and 9 persisted **Achievements** (`src/game/achievements.ts`) including zero-damage Boss & Campaign clears with toast alerts.
   - Redesigned `TypingDeck` into a **single-line 2x-tall horizontal scrolling bar** (never wraps to 2 lines).
   - Fixed Codex preview bug on Title screen and guarded async wave timers with `sessionIdRef`.
+- **2026-12-28 — v1.3.0 Shadow Fight Articulated Skeletal Fighters**:
+  - Replaced flat static character JPG cutouts with **fully articulated skeletal martial-arts fighters** (`src/game/fighterRig.ts`) for hero, soldiers, and bosses.
+  - Added 14 fluid martial-arts poses, coiled `snapRigForStrike` windups, auto-grounded foot placement, real-time cloth scarf/cape physics, rim-lit armor silhouettes, glowing eye slashes, shoulder pauldrons, 5 animated Kitsune spirit tails, and pose-matched dash afterimages.
+  - Attached **live world-space blade-tip motion-blur ribbon trails** directly to swinging katanas, odachis, spears, hammers, and fans (with bright white leading razor edge).
+  - Tuned melee clash spacing (`~112 * heroScale`) so the **extended blade edge and tip** cleanly slice through enemy torsos instead of bumping with the sword hilt.
+  - Removed unused `src/game/sprites.ts` and 6 static `char_*.jpg` files to keep the bundle fast and lean.
 

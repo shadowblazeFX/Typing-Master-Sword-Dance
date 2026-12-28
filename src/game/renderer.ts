@@ -8,13 +8,7 @@ import {
   Particle,
   StageConfig,
 } from './types';
-import {
-  ENEMY_SPRITE_MAP,
-  getCachedSprite,
-  getTintedSprite,
-  HERO_SPRITE_URL,
-  ProcessedSprite,
-} from './sprites';
+import {drawArticulatedFighter, FighterRigState} from './fighterRig';
 
 export interface QuickSlashRibbon {
   x: number;
@@ -31,17 +25,21 @@ export interface RenderState {
   width: number;
   height: number;
   time: number;
+  dt: number;
   stage: StageConfig;
   bgImage: HTMLImageElement | null;
   playerX: number;
   playerYOffset: number;
   playerLean: number;
   playerRotation: number;
-  playerSwordAngle: number;
   playerHurtFlash: number;
   playerActiveColor: string;
   playerPose: string;
+  heroRig: FighterRigState;
+  heroRecordTrail: boolean;
   enemies: ActiveEnemy[];
+  enemyRigs: Map<number, FighterRigState>;
+  enemyRecordTrailIds: Set<number>;
   vfxList: ActiveVfx[];
   enemyAttackVfx: EnemyAttackVfx[];
   quickSlashes: QuickSlashRibbon[];
@@ -176,37 +174,56 @@ export function renderArena(ctx: CanvasRenderingContext2D, state: RenderState): 
     ctx.stroke();
   }
 
-  const charHeightBase = Math.max(122, Math.min(265, h * 0.56));
+  const heroScale = Math.max(0.95, Math.min(2.0, (h * 0.56) / 122));
   const unit = Math.max(0.76, Math.min(1.42, Math.min(w / 900, h / 380)));
-  const heroSprite = getCachedSprite(HERO_SPRITE_URL);
 
-  // 2. Hero afterimages using the painted ronin sprite silhouette
+  // 2. Articulated hero afterimages matching the live martial-arts pose
   for (const ghost of state.afterimages) {
     ctx.save();
-    ctx.globalAlpha = ghost.alpha * 0.42;
-    if (heroSprite) {
-      drawSpriteEntity(ctx, heroSprite, HERO_SPRITE_URL, ghost.x, groundY, charHeightBase * 1.02, {
-        flipX: false,
-        lean: ghost.lean,
-        rotation: 0,
-        squashX: 1,
-        squashY: 1,
-        flash: 0,
-        tint: ghost.color,
-        tintAlpha: 0.78,
-      });
-    }
+    ctx.globalAlpha = ghost.alpha * 0.34;
+    drawArticulatedFighter(ctx, {
+      x: ghost.x,
+      groundY: ghost.y,
+      scale: heroScale,
+      facing: 1,
+      rig: state.heroRig,
+      time,
+      bodyColor: ghost.color,
+      armorColor: ghost.color,
+      rimColor: ghost.color,
+      scarfColor: ghost.color,
+      eyeColor: ghost.color,
+      weaponColor: ghost.color,
+      weaponGlow: ghost.color,
+      hurtFlash: 0,
+      rotation: state.playerRotation,
+      isHero: true,
+      grounded: state.playerYOffset <= 2,
+      silhouetteOnly: true,
+    });
     ctx.restore();
   }
 
-  // 3. Enemy fighters (Soldiers & Towering Bosses)
+  // 3. Articulated Enemy Fighters (Soldiers & Towering Bosses)
   for (const enemy of state.enemies) {
     if (enemy.state === 'dead') continue;
-    drawEnemy(ctx, enemy, groundY, charHeightBase, unit, time);
+    const rig = state.enemyRigs.get(enemy.uid);
+    if (!rig) continue;
+    drawEnemy(
+      ctx,
+      enemy,
+      rig,
+      state.enemyRecordTrailIds.has(enemy.uid),
+      groundY,
+      heroScale,
+      unit,
+      time,
+      state.dt
+    );
   }
 
-  // 4. Hero Swordsman (PC-game painted Ronin)
-  drawHero(ctx, heroSprite, state, groundY, charHeightBase, unit);
+  // 4. Articulated Hero Swordsman (Shadow Fight silhouette + rim lighting + live weapon trail)
+  drawHero(ctx, state, groundY, heroScale, unit);
 
   // 5. Crisp quick-slash ribbons from every single typed keystroke
   drawQuickSlashes(ctx, state.quickSlashes, unit);
@@ -446,130 +463,71 @@ function drawAmbient(
   }
 }
 
-function drawSpriteEntity(
-  ctx: CanvasRenderingContext2D,
-  sprite: ProcessedSprite,
-  spriteUrl: string,
-  x: number,
-  groundY: number,
-  targetHeight: number,
-  opts: {
-    flipX: boolean;
-    lean: number;
-    rotation: number;
-    squashX: number;
-    squashY: number;
-    flash: number;
-    tint?: string;
-    tintAlpha?: number;
-    glowColor?: string;
-    glowBlur?: number;
-  }
-): void {
-  const aspect = sprite.width / Math.max(1, sprite.height);
-  const drawH = targetHeight;
-  const drawW = drawH * aspect;
-
-  ctx.save();
-  ctx.translate(x, groundY);
-  if (opts.rotation !== 0) {
-    ctx.translate(0, -drawH * 0.48);
-    ctx.rotate(opts.rotation);
-    ctx.translate(0, drawH * 0.48);
-  }
-  ctx.rotate(opts.lean);
-  ctx.scale(opts.flipX ? -opts.squashX : opts.squashX, opts.squashY);
-
-  if (opts.glowColor && opts.glowBlur) {
-    ctx.shadowColor = opts.glowColor;
-    ctx.shadowBlur = opts.glowBlur;
-  }
-
-  ctx.drawImage(sprite.canvas, -drawW * 0.5, -drawH, drawW, drawH);
-  ctx.shadowBlur = 0;
-
-  if (opts.tint && opts.tintAlpha && opts.tintAlpha > 0.01) {
-    const tinted = getTintedSprite(sprite, spriteUrl, opts.tint);
-    ctx.save();
-    ctx.globalAlpha = opts.tintAlpha;
-    ctx.drawImage(tinted, -drawW * 0.5, -drawH, drawW, drawH);
-    ctx.restore();
-  }
-
-  if (opts.flash > 0.05) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(0.88, opts.flash);
-    ctx.drawImage(sprite.flashCanvas, -drawW * 0.5, -drawH, drawW, drawH);
-    ctx.restore();
-  }
-
-  ctx.restore();
-}
-
 function drawHero(
   ctx: CanvasRenderingContext2D,
-  heroSprite: ProcessedSprite | undefined,
   state: RenderState,
   groundY: number,
-  charHeightBase: number,
+  heroScale: number,
   unit: number
 ): void {
   const px = state.playerX;
   const py = groundY - state.playerYOffset;
-  const breath = Math.sin(state.time * 4.2);
-  const squashY = 1 + breath * 0.022;
-  const squashX = 1 - breath * 0.014;
-  const attackGlow = state.playerPose !== 'idle' && state.playerLean !== 0;
-
   const airFactor = Math.max(0.45, 1 - state.playerYOffset / 240);
+
   ctx.fillStyle = `rgba(0, 0, 0, ${0.52 * airFactor})`;
   ctx.beginPath();
-  ctx.ellipse(px, groundY + 4 * unit, 68 * unit * airFactor, 12 * unit * airFactor, 0, 0, Math.PI * 2);
+  ctx.ellipse(px, groundY + 4 * unit, 64 * unit * airFactor, 11 * unit * airFactor, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (state.combo >= 8) {
-    ctx.strokeStyle = hexToRgba(state.playerActiveColor, 0.42);
+    ctx.strokeStyle = hexToRgba(state.playerActiveColor, 0.44);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(px, groundY + 2 * unit, 76 * unit, 14 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, groundY + 2 * unit, 74 * unit, 13 * unit, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  if (heroSprite) {
-    drawSpriteEntity(ctx, heroSprite, HERO_SPRITE_URL, px, py, charHeightBase * 1.05, {
-      flipX: false,
-      lean: state.playerLean * 0.55,
-      rotation: state.playerRotation,
-      squashX,
-      squashY,
-      flash: state.playerHurtFlash,
-      glowColor: attackGlow ? state.playerActiveColor : undefined,
-      glowBlur: attackGlow ? 20 : 0,
-    });
-  } else {
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(px - 22, py - charHeightBase * 0.78, 44, charHeightBase * 0.78);
-  }
+  drawArticulatedFighter(ctx, {
+    x: px,
+    groundY: py,
+    scale: heroScale,
+    facing: 1,
+    rig: state.heroRig,
+    time: state.time,
+    dt: state.dt,
+    bodyColor: '#0e131b',
+    armorColor: '#1f2937',
+    rimColor: state.heroRecordTrail ? state.playerActiveColor : '#f5d0a2',
+    scarfColor: state.combo >= 12 ? '#f59e0b' : '#b91c1c',
+    eyeColor: state.combo >= 8 ? '#fde047' : '#f8fafc',
+    weaponColor: '#f1f5f9',
+    weaponGlow: state.playerActiveColor,
+    hurtFlash: state.playerHurtFlash,
+    rotation: state.playerRotation,
+    isHero: true,
+    grounded: state.playerYOffset <= 2,
+    recordTrail: state.heroRecordTrail,
+  });
 }
 
 function drawEnemy(
   ctx: CanvasRenderingContext2D,
   enemy: ActiveEnemy,
+  rig: FighterRigState,
+  recordTrail: boolean,
   groundY: number,
-  charHeightBase: number,
+  heroScale: number,
   unit: number,
-  time: number
+  time: number,
+  dt: number
 ): void {
   const {archetype} = enemy;
-  const spriteCfg = ENEMY_SPRITE_MAP[archetype.id];
-  const sprite = getCachedSprite(spriteCfg.url);
   const isBoss = archetype.kind === 'boss';
   const isTelegraph = enemy.state === 'telegraph';
   const isAttack = enemy.state === 'attack';
+  const enemyScale = heroScale * (isBoss ? 1.28 : 0.98);
+  const approxHeight = 128 * enemyScale;
 
-  const targetHeight =
-    charHeightBase * (isBoss ? 1.24 : 0.98) * (spriteCfg.scaleBoost ?? 1);
-  const breath = Math.sin(time * (isBoss ? 2.6 : 4.0) + enemy.uid);
   const shakeX = enemy.hurtFlash > 0.05 ? Math.sin(time * 95) * 8 * unit : 0;
   const x = enemy.x + enemy.knockbackX + shakeX;
   const y = groundY - enemy.yOffset;
@@ -577,18 +535,18 @@ function drawEnemy(
 
   ctx.fillStyle = `rgba(0, 0, 0, ${0.54 * airScale})`;
   ctx.beginPath();
-  ctx.ellipse(x, groundY + 4 * unit, (isBoss ? 92 : 62) * unit * airScale, 13 * unit * airScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, groundY + 4 * unit, (isBoss ? 86 : 58) * unit * airScale, 12 * unit * airScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (isBoss) {
-    ctx.strokeStyle = hexToRgba(archetype.accentColor, isTelegraph ? 0.85 : 0.3);
+    ctx.strokeStyle = hexToRgba(archetype.accentColor, isTelegraph ? 0.85 : 0.34);
     ctx.lineWidth = isTelegraph ? 3 : 1.6;
     ctx.beginPath();
     ctx.ellipse(
       x,
       groundY + 2 * unit,
-      (isTelegraph ? 108 : 96) * unit,
-      16 * unit,
+      (isTelegraph ? 104 : 90) * unit,
+      15 * unit,
       0,
       0,
       Math.PI * 2
@@ -601,37 +559,39 @@ function drawEnemy(
     ctx.strokeStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.5})`;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(x, groundY + 2 * unit, (72 + pulse * 28) * unit, 14 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, groundY + 2 * unit, (70 + pulse * 26) * unit, 14 * unit, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  const lean = isAttack ? -0.28 : isTelegraph ? 0.16 : enemy.hurtFlash > 0.08 ? 0.2 : 0;
-
-  if (sprite) {
-    drawSpriteEntity(ctx, sprite, spriteCfg.url, x, y, targetHeight, {
-      flipX: spriteCfg.flipX,
-      lean,
-      rotation: 0,
-      squashX: 1 - breath * 0.015,
-      squashY: 1 + breath * 0.025,
-      flash: enemy.hurtFlash,
-      tint: spriteCfg.tint,
-      tintAlpha: spriteCfg.tintAlpha,
-      glowColor: isTelegraph ? '#f59e0b' : isAttack ? '#f43f5e' : isBoss ? archetype.accentColor : undefined,
-      glowBlur: isTelegraph ? 22 : isAttack ? 20 : isBoss ? 12 : 0,
-    });
-  } else {
-    ctx.fillStyle = archetype.primaryColor;
-    ctx.fillRect(x - 28, y - targetHeight * 0.8, 56, targetHeight * 0.8);
-  }
+  drawArticulatedFighter(ctx, {
+    x,
+    groundY: y,
+    scale: enemyScale,
+    facing: -1,
+    rig,
+    time,
+    dt,
+    bodyColor: '#111319',
+    armorColor: archetype.primaryColor,
+    rimColor: isTelegraph ? '#fbbf24' : isAttack ? '#fb7185' : archetype.accentColor,
+    scarfColor: archetype.accentColor,
+    eyeColor: isTelegraph ? '#fde047' : isBoss ? '#fb7185' : archetype.accentColor,
+    weaponColor: isAttack ? '#fee2e2' : '#cbd5e1',
+    weaponGlow: isTelegraph ? '#f59e0b' : isAttack ? '#ef4444' : archetype.accentColor,
+    hurtFlash: enemy.hurtFlash,
+    isHero: false,
+    enemy: archetype,
+    grounded: enemy.yOffset <= 2,
+    recordTrail,
+  });
 
   if (isTelegraph) {
     ctx.fillStyle = '#09090b';
     ctx.font = `700 ${Math.round(13 * unit)}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('! COUNTER', x + 1, y - targetHeight - 10 * unit + 1);
+    ctx.fillText('! COUNTER', x + 1, y - approxHeight - 10 * unit + 1);
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText('! COUNTER', x, y - targetHeight - 10 * unit);
+    ctx.fillText('! COUNTER', x, y - approxHeight - 10 * unit);
   }
 }
 
