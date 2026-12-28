@@ -1,0 +1,18 @@
+{
+  "name": "Typing Master: Sword Dance",
+  "short_name": "Sword Dance",
+  "description": "Landscape mobile typing combat game with 108 sword moves, soldiers, and boss monsters.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0a0d12",
+  "theme_color": "#0d1117",
+  "icons": [
+    {
+      "src": "/src/assets/images/emblem_sword_crest_1798452321608.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

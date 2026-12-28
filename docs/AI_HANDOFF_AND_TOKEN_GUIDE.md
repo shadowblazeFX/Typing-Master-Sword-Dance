@@ -1,0 +1,93 @@
+# Typing Master: Sword Dance — AI Handoff & Token Guide
+
+> **Repository:** https://github.com/shadowblazeFX/Typing-Master-Sword-Dance
+> **Security Rule:** Never commit API keys, GitHub tokens, or signing keystores into this repository. Use GitHub Actions Secrets or AI Studio's built-in GitHub sync.
+
+---
+
+## Section 1 [LOCKED — DO NOT EDIT/DELETE]
+
+### 1.1 Permanent App Rules
+1. **Landscape-First Phone Split**:
+   - **Upper 2/3 (`flex-[2]`)**: Real-time 2D sword combat canvas featuring our swordsman fighting soldier squads and boss monsters.
+   - **Lower 1/3 (`flex-[1]`)**: High-contrast typing zone displaying target alphabets/words at **`1cm` default height** (`font-size: 1cm`, user-adjustable `0.6cm–1.4cm`).
+2. **Strict 2-Button Top Corners**: During active gameplay, **only 2 buttons** sit in the top corners (`Top-Left`: Menu/Drawer, `Top-Right`: Pause). Never clutter the battle screen with extra top buttons or toolbar strips.
+3. **100+ Distinct Moves & Attacks**: Maintain at least 100 unique, named sword techniques with distinct choreography and canvas VFX patterns (currently **108 moves** across 6 disciplines).
+4. **Fast, Clean & Modular**: Keep dependencies minimal. Avoid bloat, unused packages, or duplicate logic. Keep game simulation inside `src/game/` and UI shells inside `src/components/`.
+5. **Local Persistence**: Persist stats, weak keys, lesson mastery, unlocked moves, and user preferences (`fontSizeCm`, `soundEnabled`, `touchKeypad`, `stageId`) in `localStorage`.
+6. **Zero-Broken-Image & Accessibility**: Always guard generated imagery with CSS gradient fallbacks, maintain high WCAG contrast on the `1cm` typing letters, respect `prefers-reduced-motion`, and keep touch targets `>= 44px`.
+7. **Secrets Hygiene**: Never hardcode or write Personal Access Tokens, API keys, or secrets in source files, docs, or commits.
+
+### 1.2 Saved Future Ideas & Backlog
+- Custom word list import (paste personal study text / code snippets for Train mode).
+- Boss-specific parry counter prompts with slow-motion ring indicator.
+- Local two-player pass-and-play or split-time speed challenge.
+- Additional weapon skins (Twin Wakizashi, Odachi, Spirit Blade) unlocked via Move Codex mastery.
+- Signed release APK keystore configuration via GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`).
+- Optional haptic vibration (`navigator.vibrate`) toggles for Android WebView/Capacitor.
+- Leaderboards / cloud sync (only if user explicitly requests accounts/multiplayer later).
+
+### 1.3 Release Steps (Web + Android APK v1)
+1. **Verify Web Build**: Run `npm run lint` and `npm run build` locally (or via AI Studio build check).
+2. **Update Handoff Doc**: Refresh Sections 2 & 3 of this file (never alter Section 1).
+3. **Push to GitHub**: Sync repository to `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance` using the AI Studio GitHub panel or local git with a short-lived credential helper.
+4. **Build & Release APK v1**:
+   - Push a tag `git tag v1.0.0 && git push origin v1.0.0`, **or** trigger **Actions -> Build & Release Android APK v1 -> Run workflow** in GitHub.
+   - GitHub Actions runs `.github/workflows/release-apk-v1.yml`, compiles the Vite bundle, initializes Capacitor Android with `sensorLandscape` orientation, runs `./gradlew assembleDebug`, and attaches `TypingMaster-SwordDance-v1.apk` to the GitHub Release and workflow artifacts.
+5. **Cleanup**: Remove any temporary `/tmp` build scratch files after local builds.
+
+### 1.4 Low-Token Workflow Rules
+- **Start of a new chat**: Read ONLY Section 2 of this file first, then open ONLY the specific source files relevant to the requested change.
+- **Avoid full-repo scans**: Use the File Map in Section 2 to jump directly to the owning module.
+- **End of every milestone**: Update Sections 2 & 3 only (keep entries concise), never edit Section 1, verify build, and note release status.
+
+---
+
+## Section 2 [AUTO-UPDATE]
+
+- **Current Version**: `v1.0.0` (Initial Build + APK v1 Release Pipeline)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.0.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.apk`)
+
+### File Map (Read ONLY Needed Files)
+- `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
+- `metadata.json` — App name and description.
+- `src/index.css` — Tailwind v4 import, font utilities, shake/callout animations, safe-area padding.
+- `src/main.tsx` — React mount + service worker registration.
+- `src/App.tsx` — Game state machine (`TITLE | PLAYING | PAUSED | SUMMARY`), strictly 2 top-corner buttons, input routing, combat tick wiring.
+- `src/game/types.ts` — Shared TypeScript interfaces for modes, moves, enemies, arena state, particles, and persisted profile.
+- `src/game/moves.ts` — **108 distinct sword moves** across 6 styles (18 each) mapped to 18 VFX patterns and 8 motion types.
+- `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
+- `src/game/drills.ts` — Typing content & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
+- `src/game/audio.ts` — Synthesized Web Audio API foley (slashes, steel clashes, thunder, chimes, parries, boss roars).
+- `src/game/storage.ts` — `localStorage` persistence for stats, weak keys, unlocked moves, lesson mastery, and `1cm` font preference.
+- `src/game/renderer.ts` — High-FPS 2D Canvas renderer: articulated swordsman/soldiers/bosses, 18 distinct VFX patterns, weather, hitstop, shake.
+- `src/components/ArenaCanvas.tsx` — Canvas host + `requestAnimationFrame` loop + minimal in-arena HP/Wave/Combo strip (no extra buttons).
+- `src/components/TypingDeck.tsx` — Lower 1/3 typing area (`1cm` default font height), hidden native mobile keyboard input, optional built-in Touch Keypad.
+- `src/components/MenuDrawer.tsx` — Top-Left Menu drawer: Modes, Learn Lessons, Font Size (`0.6cm–1.4cm`), Audio, Touch Keypad, Stage, 108-Move Codex (with live preview strike), Stats & Weak Keys.
+- `src/components/TitleOverlay.tsx` — Atmospheric start screen over live animated arena.
+- `src/components/PauseModal.tsx` — Top-Right Pause overlay with quick resume, restart, font size, sound, and mode switch.
+- `src/components/EndModal.tsx` — Victory/Defeat summary with WPM, accuracy, combo, damage, and replay controls.
+- `public/manifest.webmanifest` — Landscape PWA manifest.
+- `public/sw.js` — Offline service worker cache.
+- `capacitor.config.json` — Android Capacitor packaging config.
+- `.github/workflows/release-apk-v1.yml` — Automated Android APK v1 build & GitHub Release workflow.
+- `src/assets/images/` — 4 generated 16:9 stage backgrounds (`arena_bamboo_courtyard`, `arena_crimson_citadel`, `arena_storm_peak`, `arena_sakura_shrine`) + 1 app emblem (`emblem_sword_crest`).
+
+---
+
+## Section 3 [AUTO-UPDATE]
+
+### Chat Summary & Milestone Log
+- **2026-12-28 — v1.0.0 Initial Release Build**:
+  - Built **Typing Master: Sword Dance** from scratch for phone landscape play (upper 2/3 live combat arena + lower 1/3 `1cm` default typing zone).
+  - Enforced strictly **2 buttons at the top corners** (Top-Left Menu, Top-Right Pause).
+  - Implemented **108 distinct named sword moves & attacks** across 6 disciplines with 18 unique procedural canvas VFX patterns, 8 motion choreographies, hitstop, afterimages, screen shake, and synthesized Web Audio foley.
+  - Built **6 modes**: Learn (5 finger-guided lessons), Train (Letters, Bigrams, Words, Weak-Key Focus), Campaign (Soldier squads -> Boss Monsters), Boss Rush, Endless, and Zen Dance.
+  - Generated 4 painterly fighting game stages and 1 sword crest icon.
+  - Added PWA manifest/service worker, Capacitor config, and `.github/workflows/release-apk-v1.yml` for automated Android APK v1 release.
+  - Security note: Do not commit or store Personal Access Tokens in repo files; use GitHub panel sync / Actions Secrets.
+- **2026-12-28 — APK v1 Workflow Hardening & Release Prep**:
+  - Updated `.github/workflows/release-apk-v1.yml` for Node 22, Java 21, Capacitor 7, explicit `ANDROID_HOME`, and `npm install --legacy-peer-deps` (repo uses `bun.lock`, no `package-lock.json`).
+  - Set `package.json` name to `typing-master-sword-dance` and version to `1.0.0`.
+

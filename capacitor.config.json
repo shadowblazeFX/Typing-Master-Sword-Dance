@@ -1,0 +1,13 @@
+{
+  "appId": "com.shadowblazefx.sworddance",
+  "appName": "Typing Master: Sword Dance",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "backgroundColor": "#0a0d12"
+  }
+}

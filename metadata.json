@@ -1,0 +1,6 @@
+{
+  "name": "Typing Master: Sword Dance",
+  "description": "Phone landscape-first action typing game where every keystroke drives a swordsman wielding 108 distinct moves against soldiers and boss monsters across Learn, Train, Campaign, Boss Rush, Endless, and Zen Dance modes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
