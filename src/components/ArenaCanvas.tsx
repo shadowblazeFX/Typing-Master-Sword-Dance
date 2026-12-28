@@ -1,16 +1,24 @@
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   ArenaPropSet,
   buildArenaEnvironment,
+  Debris3D,
   disposeArenaEnvironment,
   disposeSlashEffect3D,
   getArenaTheme3D,
   SlashEffect3D,
   Spark3D,
+  spawnAfterimage3D,
   spawnEnemyWaveEffect3D,
   spawnMoveEffect3D,
+  spawnQuickSlashVFX,
+  spawnTelegraphVFX,
 } from '../game/arena3d';
 import {SOLDIER_ARCHETYPES} from '../game/enemies';
 import {
@@ -165,14 +173,18 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       visible: false,
     });
     const [squadAliveCount, setSquadAliveCount] = useState(0);
+    const [impactFx, setImpactFx] = useState<{key: number; color: string; speedLines: boolean} | null>(null);
 
     const worldRef = useRef<{
       scene: THREE.Scene | null;
       camera: THREE.PerspectiveCamera | null;
       renderer: THREE.WebGLRenderer | null;
+      composer: EffectComposer | null;
       keyLight: THREE.DirectionalLight | null;
       hemiLight: THREE.HemisphereLight | null;
       rimLight: THREE.DirectionalLight | null;
+      clashLight: THREE.PointLight | null;
+      clashLightInt: number;
       envSet: ArenaPropSet | null;
       hero: Fighter3D | null;
       heroX: number;
@@ -190,6 +202,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       waveCleared: boolean;
       sparksMesh: THREE.InstancedMesh | null;
       sparks: Spark3D[];
+      debrisMesh: THREE.InstancedMesh | null;
+      debris: Debris3D[];
+      emberTimer: number;
       effects: SlashEffect3D[];
       popups: ScreenPopup[];
       popupLayer: HTMLDivElement | null;
@@ -208,9 +223,12 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       scene: null,
       camera: null,
       renderer: null,
+      composer: null,
       keyLight: null,
       hemiLight: null,
       rimLight: null,
+      clashLight: null,
+      clashLightInt: 0,
       envSet: null,
       hero: null,
       heroX: -2.0,
@@ -228,6 +246,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       waveCleared: false,
       sparksMesh: null,
       sparks: [],
+      debrisMesh: null,
+      debris: [],
+      emberTimer: 0,
       effects: [],
       popups: [],
       popupLayer: null,
@@ -244,35 +265,40 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       activeColor: '#22d3ee',
     });
 
-    // Spawn sleek translucent Shadow Knight silhouette ghost afterimage on dashes/strikes
+    const triggerClashLight = (x: number, y: number, z: number, colorHex: string, intensity: number) => {
+      const w = worldRef.current;
+      if (!w.clashLight) return;
+      w.clashLight.color.set(colorHex);
+      w.clashLight.position.set(x, y, z + 0.8);
+      w.clashLightInt = Math.max(w.clashLightInt, intensity);
+    };
+
+    const spawnDebris = (x: number, z: number, count: number) => {
+      const w = worldRef.current;
+      for (let i = 0; i < count; i++) {
+        if (w.debris.length >= 42) w.debris.shift();
+        w.debris.push({
+          x: x + (Math.random() - 0.5) * 0.9,
+          y: 0.16 + Math.random() * 0.35,
+          z: z + (Math.random() - 0.5) * 0.8,
+          vx: (Math.random() - 0.5) * 6.5,
+          vy: 3.4 + Math.random() * 5.2,
+          vz: (Math.random() - 0.5) * 3.8,
+          rx: Math.random() * 6,
+          ry: Math.random() * 6,
+          vrx: (Math.random() - 0.5) * 14,
+          vry: (Math.random() - 0.5) * 14,
+          life: 0.75 + Math.random() * 0.45,
+          maxLife: 1.2,
+          scale: 0.1 + Math.random() * 0.14,
+        });
+      }
+    };
+
     const spawnAfterimage = (x: number, y: number, colorHex: string) => {
       const w = worldRef.current;
       if (!w.scene || w.reducedMotion) return;
-      const g = new THREE.Group();
-      g.position.set(x, y + 0.9, -0.18);
-      const col = new THREE.Color(colorHex);
-      const mat = new THREE.MeshBasicMaterial({
-        color: col,
-        transparent: true,
-        opacity: 0.44,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const body = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.38, 5), mat);
-      body.rotation.z = -0.32;
-      body.position.set(-0.08, 0.16, 0);
-      const scarf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.04), mat);
-      scarf.position.set(-0.62, 0.48, 0);
-      scarf.rotation.z = 0.25;
-      g.add(body, scarf);
-      w.scene.add(g);
-      w.effects.push({
-        group: g,
-        elapsed: 0,
-        duration: 0.26,
-        kind: 'ghost',
-        baseScale: 1,
-      });
+      w.effects.push(spawnAfterimage3D(w.scene, x, y, colorHex));
     };
 
     const spawnSparks = (x: number, y: number, z: number, colorHex: string, color2Hex: string, count: number) => {
@@ -463,17 +489,21 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           const desiredX = Math.max(w.heroHomeX, target.x - clashDist);
           w.heroX += (desiredX - w.heroX) * 0.65;
           w.heroTargetX = desiredX;
-          if (Math.abs(w.heroX - prevX) > 0.22) spawnAfterimage(prevX, w.heroY, auraHex);
+          if (Math.abs(w.heroX - prevX) > 0.18) spawnAfterimage(prevX, w.heroY, auraHex);
 
-          target.fighter.hurtFlash = Math.max(target.fighter.hurtFlash, 0.38);
-          target.knockX = Math.min(0.65, target.knockX + 0.14);
+          target.fighter.hurtFlash = Math.max(target.fighter.hurtFlash, 0.42);
+          target.knockX = Math.min(0.68, target.knockX + 0.14);
+          if (w.scene) {
+            w.effects.push(spawnQuickSlashVFX(w.scene, target.x - 0.1, 1.35 + (Math.random() - 0.5) * 0.4, target.z, auraHex));
+          }
+          triggerClashLight(target.x - 0.2, 1.4, target.z, auraHex, 5.5);
           if (w.hero) {
             getBladeTipWorld(w.hero, _v3);
-            spawnSparks(_v3.x, _v3.y, _v3.z, auraHex, '#ffffff', 12);
+            spawnSparks(_v3.x, _v3.y, _v3.z, auraHex, '#ffffff', 16);
           } else {
-            spawnSparks(target.x - 0.3, 1.35, target.z, auraHex, '#ffffff', 12);
+            spawnSparks(target.x - 0.3, 1.35, target.z, auraHex, '#ffffff', 16);
           }
-          w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.065);
+          w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.08);
         }
       },
 
@@ -530,7 +560,12 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         if (w.scene) {
           w.effects.push(spawnMoveEffect3D(w.scene, move, tx, 1.35, tz, tierLabel));
         }
-        spawnSparks(tx, 1.35, tz, move.color, move.secondaryColor, isHigh ? 28 : 16);
+        triggerClashLight(tx, 1.5, tz, move.color, tierLabel === 'rare' ? 14 : isHigh ? 10 : 7);
+        spawnSparks(tx, 1.35, tz, move.color, move.secondaryColor, isHigh ? 34 : 20);
+        if (isHigh || move.tier >= 3) spawnDebris(tx, tz, tierLabel === 'rare' ? 14 : 7);
+        if (isHigh && !w.reducedMotion) {
+          setImpactFx({key: w.nextUid++, color: move.color, speedLines: true});
+        }
 
         if (!target) return {defeated: false, parried: false};
 
@@ -548,7 +583,10 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           target.attackTimer = 2.6;
           target.knockX = Math.min(1.5, target.knockX + 0.95);
           if (w.hero) snapFighterStrike3D(w.hero, 'parry', 'rising_cut');
-          spawnSparks(tx - 0.4, 1.5, tz, '#fde047', '#ffffff', 22);
+          triggerClashLight(tx - 0.3, 1.6, tz, '#fde047', 16);
+          spawnSparks(tx - 0.4, 1.5, tz, '#fde047', '#ffffff', 28);
+          spawnDebris(tx, tz, 9);
+          if (!w.reducedMotion) setImpactFx({key: w.nextUid++, color: '#fde047', speedLines: true});
           spawnPopup(tx, 2.55, tz, 'PARRY! +45%', '#fde047', 1.25);
         }
 
@@ -575,9 +613,11 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           if (e.hp <= 0 && e.state !== 'ko') {
             e.state = 'ko';
             e.koTimer = 1.6;
-            e.vy = 4.2;
-            e.knockX = 1.85;
-            spawnSparks(e.x, 1.3, e.z, move.color, '#ef4444', e.archetype.kind === 'boss' ? 40 : 20);
+            e.vy = 4.5;
+            e.knockX = 1.9;
+            spawnSparks(e.x, 1.3, e.z, move.color, '#ef4444', e.archetype.kind === 'boss' ? 48 : 26);
+            spawnDebris(e.x, e.z, e.archetype.kind === 'boss' ? 18 : 8);
+            triggerClashLight(e.x, 1.4, e.z, '#ff3b5c', e.archetype.kind === 'boss' ? 18 : 10);
           }
         }
 
@@ -692,22 +732,43 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       rimLight.position.set(3.5, 5.2, -6.5);
       scene.add(rimLight);
 
+      // Dynamic clash flash light that lights wet stone puddles & armor edges on every hit!
+      const clashLight = new THREE.PointLight(0x22d3ee, 0, 12, 1.8);
+      clashLight.position.set(0, 1.5, 1.0);
+      scene.add(clashLight);
+
+      // Real GPU Post-Processing UnrealBloomPass (skipped safely on software WebGL!)
+      let composer: EffectComposer | null = null;
+      if (!isSoftwareGl) {
+        composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        const bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(w.width, w.height),
+          0.78, // crisp glowing neon bleed without washing out silhouettes
+          0.52,
+          0.62
+        );
+        composer.addPass(bloomPass);
+        composer.addPass(new OutputPass());
+        composer.setSize(w.width, w.height);
+      }
+
       // Initial stage environment
       const envSet = buildArenaEnvironment(scene, renderer, propsRef.current.stage, isSoftwareGl);
 
-      // Hero 3D Armored Ronin
+      // Hero 3D Shadow Knight
       const hero = buildFighter3D({isHero: true, facingDir: 1});
       hero.root.position.set(w.heroHomeX, 0, 0);
       scene.add(hero.root);
       scene.add(hero.trailMesh);
 
       // GPU-instanced spark pool
-      const sparkGeo = new THREE.BoxGeometry(0.18, 0.04, 0.04);
+      const sparkGeo = new THREE.BoxGeometry(0.22, 0.045, 0.045);
       const sparkMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         blending: THREE.AdditiveBlending,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.98,
         depthWrite: false,
       });
       const sparksMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, MAX_SPARKS);
@@ -715,15 +776,30 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       sparksMesh.count = 0;
       scene.add(sparksMesh);
 
+      // GPU-instanced bouncing obsidian rock debris shards!
+      const debrisGeo = new THREE.OctahedronGeometry(1, 0);
+      const debrisMat = new THREE.MeshStandardMaterial({
+        color: 0x090c14,
+        roughness: 0.55,
+        metalness: 0.35,
+      });
+      const debrisMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, 42);
+      debrisMesh.frustumCulled = false;
+      debrisMesh.count = 0;
+      scene.add(debrisMesh);
+
       w.scene = scene;
       w.camera = camera;
       w.renderer = renderer;
+      w.composer = composer;
       w.keyLight = keyLight;
       w.hemiLight = hemiLight;
       w.rimLight = rimLight;
+      w.clashLight = clashLight;
       w.envSet = envSet;
       w.hero = hero;
       w.sparksMesh = sparksMesh;
+      w.debrisMesh = debrisMesh;
 
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -736,6 +812,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         camera.aspect = w.width / w.height;
         camera.updateProjectionMatrix();
         renderer.setSize(w.width, w.height, false);
+        if (w.composer) w.composer.setSize(w.width, w.height);
       };
       window.addEventListener('resize', handleResize);
 
@@ -905,6 +982,10 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                     e.attackStyle = styles[Math.floor(Math.random() * styles.length)];
                     e.stateTimer = e.archetype.kind === 'boss' ? 1.25 : 1.08;
                     e.hasHit = false;
+                    if (w.scene) {
+                      w.effects.push(spawnTelegraphVFX(w.scene, e.x, e.archetype.kind === 'boss' ? 2.1 : 1.65, e.z));
+                    }
+                    triggerClashLight(e.x, 1.8, e.z, '#ff2a55', 6.5);
                   }
                 }
               } else if (e.state === 'telegraph') {
@@ -952,8 +1033,11 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                     w.heroPoseTimer = 0.28;
                   }
                   w.heroX = Math.max(-4.2, w.heroX - 0.65);
-                  w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.22);
-                  spawnSparks(w.heroX + 0.35, 1.35, 0, '#f43f5e', '#fb923c', 18);
+                  w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.24);
+                  triggerClashLight(w.heroX + 0.3, 1.35, 0, '#ff2a55', 11);
+                  spawnSparks(w.heroX + 0.35, 1.35, 0, '#f43f5e', '#fb923c', 22);
+                  spawnDebris(w.heroX, 0, 6);
+                  if (!w.reducedMotion) setImpactFx({key: w.nextUid++, color: '#f43f5e', speedLines: false});
                   spawnPopup(w.heroX, 2.35, 0, `-${e.archetype.attackDamage}`, '#fb7185', 1.2);
                   p.onPlayerDamaged(e.archetype.attackDamage);
                 }
@@ -989,32 +1073,94 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                 : {x: counterX, y: counterY, visible: showCounter}
             );
 
-            // Update 3D move VFX arcs/bolts/novas
+            // Decay dynamic clash light smoothly
+            if (w.clashLight) {
+              w.clashLightInt = THREE.MathUtils.damp(w.clashLightInt, 0, 12, dt);
+              w.clashLight.intensity = w.clashLightInt;
+            }
+
+            // Continuous ambient blade energy embers drifting off Hero greatsword & Boss aura!
+            w.emberTimer += dt;
+            if (w.emberTimer > 0.08 && w.hero) {
+              w.emberTimer = 0;
+              getBladeTipWorld(w.hero, _v3);
+              if (w.sparks.length < MAX_SPARKS - 4) {
+                _colA.set(w.activeColor);
+                w.sparks.push({
+                  x: _v3.x + (Math.random() - 0.5) * 0.25,
+                  y: _v3.y + (Math.random() - 0.5) * 0.25,
+                  z: _v3.z,
+                  vx: (Math.random() - 0.5) * 0.8,
+                  vy: 1.2 + Math.random() * 1.4,
+                  vz: (Math.random() - 0.5) * 0.6,
+                  life: 0.32,
+                  maxLife: 0.32,
+                  scale: 0.45 + Math.random() * 0.35,
+                  color: _colA.clone(),
+                });
+              }
+            }
+
+            // Update bouncing obsidian debris shards
+            if (w.debrisMesh) {
+              w.debris = w.debris.filter((d) => {
+                d.life -= dt;
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.z += d.vz * dt;
+                d.vy -= 18 * dt;
+                if (d.y < 0.08) {
+                  d.y = 0.08;
+                  d.vy = Math.abs(d.vy) * 0.38;
+                  d.vx *= 0.72;
+                  d.vz *= 0.72;
+                }
+                d.rx += d.vrx * dt;
+                d.ry += d.vry * dt;
+                return d.life > 0;
+              });
+              w.debrisMesh.count = w.debris.length;
+              for (let i = 0; i < w.debris.length; i++) {
+                const d = w.debris[i];
+                const f = Math.min(1, d.life / 0.35);
+                _dummy.position.set(d.x, d.y, d.z);
+                _dummy.rotation.set(d.rx, d.ry, 0);
+                _dummy.scale.setScalar(d.scale * f);
+                _dummy.updateMatrix();
+                w.debrisMesh.setMatrixAt(i, _dummy.matrix);
+              }
+              w.debrisMesh.instanceMatrix.needsUpdate = true;
+            }
+
+            // Update 3D move VFX arcs/bolts/novas/sigils
             if (w.scene) {
               w.effects = w.effects.filter((fx) => {
                 fx.elapsed += dt;
                 const t = Math.min(1, fx.elapsed / fx.duration);
                 const fade = 1 - t * t;
                 if (fx.kind === 'arc') {
-                  fx.group.scale.setScalar(fx.baseScale * (0.85 + t * 0.62));
-                  fx.group.rotation.z += dt * 3.8;
+                  fx.group.scale.setScalar(fx.baseScale * (0.85 + t * 0.65));
+                  fx.group.rotation.z += dt * (fx.rotSpeed ?? 4.0);
                 } else if (fx.kind === 'wave') {
-                  fx.group.scale.setScalar(fx.baseScale * (0.88 + t * 0.45));
-                  fx.group.position.x -= dt * 2.2;
+                  fx.group.scale.setScalar(fx.baseScale * (0.88 + t * 0.48));
+                  fx.group.position.x -= dt * 2.4;
                 } else if (fx.kind === 'ghost') {
-                  fx.group.position.x -= dt * 0.9;
+                  fx.group.position.x -= dt * 1.1;
                   fx.group.scale.setScalar(1 + t * 0.08);
+                } else if (fx.kind === 'sigil') {
+                  fx.group.scale.setScalar(fx.baseScale * (1.2 - t * 0.55));
+                  fx.group.rotation.z += dt * (fx.rotSpeed ?? 3.5);
                 } else if (fx.kind === 'ring') {
-                  fx.group.scale.setScalar(fx.baseScale * (0.7 + t * 1.45));
-                  fx.group.rotation.y += dt * 7;
+                  fx.group.scale.setScalar(fx.baseScale * (0.68 + t * 1.55));
+                  fx.group.rotation.y += dt * 7.5;
                 } else if (fx.kind === 'nova') {
-                  fx.group.scale.setScalar(fx.baseScale * (0.45 + t * 1.65));
+                  fx.group.scale.setScalar(fx.baseScale * (0.45 + t * 1.75));
                 } else if (fx.kind === 'rain') {
-                  fx.group.position.y -= dt * 6.5;
+                  fx.group.position.y -= dt * 7.2;
                 }
                 fx.group.traverse((obj) => {
                   const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-                  if (m && 'opacity' in m) m.opacity = Math.max(0, fade * 0.92);
+                  if (m && 'opacity' in m) m.opacity = Math.max(0, fade * 0.96);
                 });
                 if (fx.elapsed >= fx.duration) {
                   disposeSlashEffect3D(w.scene!, fx);
@@ -1107,7 +1253,8 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           }
         }
 
-        renderer.render(scene, camera);
+        if (w.composer) w.composer.render();
+        else renderer.render(scene, camera);
         if (isSoftwareGl) afterDraw(tick);
         else frameId = requestAnimationFrame(tick);
       };
@@ -1134,7 +1281,13 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         w.effects = [];
         sparkGeo.dispose();
         sparkMat.dispose();
+        debrisGeo.dispose();
+        debrisMat.dispose();
         roomTex.dispose();
+        if (w.composer) {
+          w.composer.dispose();
+          w.composer = null;
+        }
         renderer.dispose();
         if (renderer.domElement.parentNode === mount) {
           mount.removeChild(renderer.domElement);
@@ -1154,6 +1307,28 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       <div className="relative w-full h-full overflow-hidden bg-[#0a0d12]">
         {/* Isolated WebGL mount (zero React re-render teardown) */}
         <div ref={mountRef} className="absolute inset-0" />
+
+        {/* Screen-edge impact vignette & radial anime speed-lines (zero backdrop-filter!) */}
+        {impactFx && (
+          <div key={impactFx.key} className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div
+              className="absolute inset-0 animate-impact-vignette"
+              style={{
+                background: `radial-gradient(circle at 50% 50%, transparent 45%, ${impactFx.color}66 100%)`,
+              }}
+            />
+            {impactFx.speedLines && (
+              <div
+                className="absolute inset-0 animate-speedlines"
+                style={{
+                  background: `repeating-conic-gradient(from 0deg at 52% 52%, transparent 0deg 8deg, ${impactFx.color}44 8.5deg 10deg, transparent 10.5deg 20deg)`,
+                  WebkitMaskImage: 'radial-gradient(circle at 52% 52%, transparent 32%, black 75%)',
+                  maskImage: 'radial-gradient(circle at 52% 52%, transparent 32%, black 75%)',
+                }}
+              />
+            )}
+          </div>
+        )}
 
         {/* Projected floating damage/parry labels */}
         <div ref={overlayRef} className="pointer-events-none absolute inset-0 overflow-hidden" />

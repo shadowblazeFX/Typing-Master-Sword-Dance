@@ -54,7 +54,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           mkdir -p ../release
           APK_TAG="${{ github.ref_name }}"
-          APK_TAG="${APK_TAG:-v1.6.0}"
+          APK_TAG="${APK_TAG:-v1.7.0}"
           cp app/build/outputs/apk/debug/app-debug.apk "../release/TypingMaster-SwordDance-${APK_TAG}.apk"
           ls -lh ../release/
 
@@ -71,10 +71,10 @@ jobs:
           name: "Typing Master: Sword Dance ${{ github.ref_name }}"
           body: |
             Automated Android APK build for **Typing Master: Sword Dance** (${{ github.ref_name }}).
-            - **True Shadow Knight Play Store Visuals**: deep obsidian silhouettes with GLSL Fresnel rim-glow halos, blazing cyan/crimson slit eyes, angular spiked pauldrons, 7-segment crimson scarf, oversized glowing greatsword, and towering horned demonic bosses
-            - **Harmonia Dark-Fantasy Gothic Parallax**: luminous backlit mist horizon, massive Moon/Blood Eclipse, jagged castle skyline, ruined gothic cathedral arches, gnarled dead trees, drifting ground mist, and wet obsidian stone floor
-            - **Crescent Sword-Waves & Dash Afterimages**: custom tapered crescent blade-wave geometry, shattering ground obsidian shards, blinding impact flares, and translucent ghost dash streaks
-            - **1-vs-Many Horde Combat**: carve through squads of 4 shadow warriors or towering bosses flanked by royal guards with AoE cleave and parry counters
+            - **Real GPU Post-Processing (`UnrealBloomPass` + `OutputPass`)**: optical screen-space neon glow on glowing eyes, blade edges, arcane sigils, crescent slash waves, and moonlight (auto-fallback on software WebGL)
+            - **Painted Procedural VFX Engine (`src/game/vfx3d.ts`)**: wispy ink-energy slash textures, jagged zigzag sky lightning bolts, spinning arcane floor rune sigils, anime 4-point starburst hit flares, shockwave rings, sculpted ghost dash silhouettes, and *Sekiro*-style crimson parry telegraph flashes
+            - **Dynamic Combat Juice**: real-time clash `PointLight` illuminating wet obsidian puddles, bouncing 3D rock debris shards, continuous drifting blade energy embers, keystroke slash crescents on every letter typed, and radial anime speed-line impact overlays
+            - **Shadow Knight Silhouette & Harmonia Gothic Parallax**: obsidian fighters with Fresnel rim-glow halos, towering horned bosses, luminous mist horizons, ruined cathedral arches, and 1-vs-4 horde combat
             - **120 distinct sword moves** + Flawless Specials + Rare Mythic Arts + 9 Achievements
             - Single-line 2× tall typing bar (`1 cm` default height) + **3,400+ real English words** & live internet sentences
             - Strictly 2 top-corner buttons (Menu & Pause) for clean landscape phone play

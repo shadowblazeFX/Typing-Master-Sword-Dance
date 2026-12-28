@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import {getSoftGlowTexture} from './fighter3d';
-import {StageConfig, SwordMove} from './types';
+import {StageConfig} from './types';
+export {
+  disposeSlashEffect3D,
+  spawnAfterimage3D,
+  spawnEnemyWaveEffect3D,
+  spawnMoveEffect3D,
+  spawnQuickSlashVFX,
+  spawnTelegraphVFX,
+} from './vfx3d';
+export type {Debris3D, SlashEffect3D} from './vfx3d';
 
 export interface ArenaTheme3D {
   fogColor: number;
@@ -280,35 +289,6 @@ function makeJaggedSkylineMesh(width: number, height: number, mat: THREE.Materia
   return new THREE.Mesh(geo, mat);
 }
 
-// Tapered razor-sharp Shadow Knight crescent sword-wave geometry!
-function makeCrescentBladeGeo(radius: number, thick: number, arcAngle: number): THREE.BufferGeometry {
-  const segs = 22;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const a = (t - 0.5) * arcAngle;
-    // Fat blazing belly in the middle tapering to needle-sharp horns at both ends!
-    const w = Math.sin(t * Math.PI) * thick;
-    const rOut = radius + w * 0.58;
-    const rIn = radius - w * 0.42;
-    positions.push(Math.cos(a) * rIn, Math.sin(a) * rIn, 0);
-    positions.push(Math.cos(a) * rOut, Math.sin(a) * rOut, 0);
-  }
-  for (let i = 0; i < segs; i++) {
-    const a = i * 2;
-    const b = a + 1;
-    const c = a + 2;
-    const d = a + 3;
-    indices.push(a, b, c, b, d, c);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 export interface ArenaPropSet {
   group: THREE.Group;
   groundMat: THREE.MeshStandardMaterial;
@@ -371,8 +351,8 @@ export function buildArenaEnvironment(
   const groundMat = new THREE.MeshStandardMaterial({
     map,
     roughnessMap,
-    roughness: 0.34,
-    metalness: 0.48,
+    roughness: 0.24,
+    metalness: 0.62,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(82, 18), groundMat);
   ground.rotation.x = -Math.PI * 0.5;
@@ -628,7 +608,7 @@ export function disposeArenaEnvironment(scene: THREE.Scene, set: ArenaPropSet): 
   });
 }
 
-// ---------- 3D Shadow Knight Crescent Slash VFX & Sparks ----------
+// ---------- 3D Sparks Struct (VFX delegated to src/game/vfx3d.ts) ----------
 export interface Spark3D {
   x: number;
   y: number;
@@ -640,191 +620,4 @@ export interface Spark3D {
   maxLife: number;
   scale: number;
   color: THREE.Color;
-}
-
-export interface SlashEffect3D {
-  group: THREE.Group;
-  elapsed: number;
-  duration: number;
-  kind: 'arc' | 'cross' | 'ring' | 'bolt' | 'nova' | 'wave' | 'rain' | 'ghost';
-  baseScale: number;
-}
-
-export function spawnMoveEffect3D(
-  scene: THREE.Scene,
-  move: SwordMove,
-  x: number,
-  y: number,
-  z: number,
-  tierLabel: 'normal' | 'flawless_special' | 'rare'
-): SlashEffect3D {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const c1 = new THREE.Color(move.color);
-  const c2 = new THREE.Color(move.secondaryColor);
-  const mult = tierLabel === 'rare' ? 1.55 : tierLabel === 'flawless_special' ? 1.3 : 1.08;
-
-  let kind: SlashEffect3D['kind'] = 'arc';
-
-  const makeMat = (col: THREE.Color, op = 0.96) =>
-    new THREE.MeshBasicMaterial({
-      color: col,
-      transparent: true,
-      opacity: op,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-
-  // Always add a blinding hit-impact center flare sprite for explosive Shadow Knight punch!
-  const flash = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: getSoftGlowTexture(),
-      color: c2,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    })
-  );
-  flash.scale.set(2.8 * mult, 2.8 * mult, 1);
-  g.add(flash);
-
-  if (move.pattern === 'lightning_strike' || move.pattern === 'chain_lightning') {
-    kind = 'bolt';
-    const count = move.pattern === 'chain_lightning' ? 3 : 1;
-    for (let i = 0; i < count; i++) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 10, 5), makeMat(i === 0 ? new THREE.Color(0xffffff) : c1));
-      bolt.position.set((i - (count - 1) * 0.5) * 1.15, 3.6, (Math.random() - 0.5) * 0.5);
-      bolt.rotation.z = (Math.random() - 0.5) * 0.22;
-      g.add(bolt);
-    }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85 * mult, 1.55 * mult, 28), makeMat(c2));
-    ring.rotation.x = -Math.PI * 0.5;
-    ring.position.y = -y + 0.05;
-    g.add(ring);
-  } else if (move.pattern === 'eclipse_nova' || move.pattern === 'meteor_drop') {
-    kind = 'nova';
-    const outer = new THREE.Mesh(new THREE.SphereGeometry(1.15 * mult, 16, 12), makeMat(c1, 0.62));
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.55 * mult, 12, 10), makeMat(new THREE.Color(0xffffff), 0.95));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3 * mult, 1.9 * mult, 32), makeMat(c2));
-    ring.rotation.x = Math.PI * 0.35;
-    g.add(outer, core, ring);
-  } else if (move.pattern === 'ground_shatter' || move.pattern === 'ink_ring') {
-    kind = 'ring';
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.95 * mult, 1.75 * mult, 28), makeMat(c1));
-    ring.rotation.x = -Math.PI * 0.5;
-    ring.position.y = -y + 0.06;
-    g.add(ring);
-    // Jagged dark obsidian shockwave spikes bursting upward!
-    const shardMat = new THREE.MeshBasicMaterial({color: 0x05070c});
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const shard = new THREE.Mesh(new THREE.ConeGeometry(0.16 * mult, 1.25 * mult, 4), i % 2 === 0 ? shardMat : makeMat(c2));
-      shard.position.set(Math.cos(a) * 1.15 * mult, -y + 0.55 * mult, Math.sin(a) * 0.55);
-      shard.rotation.z = -Math.cos(a) * 0.45;
-      g.add(shard);
-    }
-  } else if (move.pattern === 'double_cross' || move.pattern === 'dimension_cut') {
-    kind = 'cross';
-    const cuts = move.pattern === 'dimension_cut' ? 6 : 2;
-    for (let i = 0; i < cuts; i++) {
-      const ang = -0.95 + (i / Math.max(1, cuts - 1)) * 1.9;
-      const blade = new THREE.Mesh(makeCrescentBladeGeo(2.0 * mult, 0.34 * mult, Math.PI * 0.72), makeMat(i % 2 === 0 ? c1 : c2));
-      blade.rotation.z = ang;
-      blade.position.z = 0.25 + i * 0.04;
-      g.add(blade);
-      const hot = new THREE.Mesh(makeCrescentBladeGeo(2.0 * mult, 0.12 * mult, Math.PI * 0.62), makeMat(new THREE.Color(0xffffff)));
-      hot.rotation.z = ang;
-      hot.position.z = 0.28 + i * 0.04;
-      g.add(hot);
-    }
-  } else if (move.pattern === 'blade_rain') {
-    kind = 'rain';
-    for (let i = 0; i < 8; i++) {
-      const sword = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.9, 4), makeMat(i % 2 === 0 ? c1 : c2));
-      sword.position.set((i - 3.5) * 0.52, 2.0 + (i % 3) * 0.65, (Math.random() - 0.5) * 0.6);
-      sword.rotation.z = -2.42;
-      g.add(sword);
-    }
-  } else if (move.pattern === 'spinning_vortex' || move.pattern === 'petal_storm') {
-    kind = 'ring';
-    for (let i = 0; i < 3; i++) {
-      const swirl = new THREE.Mesh(makeCrescentBladeGeo((1.25 + i * 0.42) * mult, 0.38 * mult, Math.PI * 1.35), makeMat(i % 2 === 0 ? c1 : c2));
-      swirl.rotation.x = Math.PI * 0.42 + (i - 1) * 0.35;
-      swirl.rotation.z = i * 1.3;
-      g.add(swirl);
-    }
-  } else {
-    // Huge sweeping jagged Shadow Knight crescent sword-wave!
-    kind = 'arc';
-    const rot = -0.55 + (Math.random() - 0.5) * 1.65;
-    const outerArc = new THREE.Mesh(makeCrescentBladeGeo(1.78 * mult, 0.58 * mult, Math.PI * 0.98), makeMat(c2, 0.92));
-    outerArc.rotation.z = rot;
-    outerArc.position.x = -0.45;
-    g.add(outerArc);
-
-    const innerHot = new THREE.Mesh(makeCrescentBladeGeo(1.84 * mult, 0.2 * mult, Math.PI * 0.85), makeMat(new THREE.Color(0xffffff), 0.98));
-    innerHot.rotation.z = rot;
-    innerHot.position.x = -0.42;
-    innerHot.position.z = 0.06;
-    g.add(innerHot);
-  }
-
-  scene.add(g);
-  return {
-    group: g,
-    elapsed: 0,
-    duration: Math.max(0.34, Math.min(0.68, move.duration * 0.88)),
-    kind,
-    baseScale: mult,
-  };
-}
-
-export function spawnEnemyWaveEffect3D(
-  scene: THREE.Scene,
-  x: number,
-  y: number,
-  z: number,
-  colorHex: string
-): SlashEffect3D {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const c = new THREE.Color(colorHex);
-  const arc = new THREE.Mesh(
-    makeCrescentBladeGeo(1.55, 0.44, Math.PI * 0.92),
-    new THREE.MeshBasicMaterial({
-      color: c,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    })
-  );
-  arc.rotation.z = Math.PI * 0.95;
-  arc.position.x = 0.5;
-  g.add(arc);
-  scene.add(g);
-  return {
-    group: g,
-    elapsed: 0,
-    duration: 0.32,
-    kind: 'wave',
-    baseScale: 1,
-  };
-}
-
-export function disposeSlashEffect3D(scene: THREE.Scene, fx: SlashEffect3D): void {
-  scene.remove(fx.group);
-  fx.group.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      const m = obj as THREE.Mesh;
-      m.geometry?.dispose();
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      mats.forEach((mt) => mt?.dispose());
-    } else if ((obj as THREE.Sprite).isSprite) {
-      (obj as THREE.Sprite).material?.dispose();
-    }
-  });
 }

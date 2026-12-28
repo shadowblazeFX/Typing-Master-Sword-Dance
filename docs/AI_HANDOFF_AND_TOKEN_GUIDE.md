@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.6.0` (True Shadow Knight Play Store Silhouette & Gothic Parallax Edition + APK Release)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.6.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.6.0.apk`)
+- **Current Version**: `v1.7.0` (UnrealBloom Post-Processing + Painted VFX Engine + Dynamic Combat Juice + APK Release)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.7.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.7.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -60,7 +60,8 @@
 - `src/game/achievements.ts` — 9 persistent achievements (Untouchable, Flawless Slayer boss clear, Campaign Ghost, Steel Precision, Parry Legend, etc.).
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
 - `src/game/fighter3d.ts` — **Three.js Shadow Knight Obsidian Silhouette Fighters**: pitch-black armor with custom GLSL Fresnel rim-glow shells, blazing slit eyes + lens flares, angular spiked pauldrons, pointed winged knight helm, 7-segment crimson streaming scarf, oversized neon-edged greatsword/demon weapons, towering horned demonic bosses with arcane sigil halos, 15 dynamic poses, and wide 3D blade-ribbon trails.
-- `src/game/arena3d.ts` — **Three.js Harmonia Gothic Dark-Fantasy Parallax Arena**: 3-stop luminous backlit mist sky dome, massive Moon/Blood Eclipse, jagged castle skyline, ruined pointed gothic cathedral arches, gnarled dead trees, tilted gravestones & soul braziers, drifting ground mist bands, wet obsidian stone floor, instanced weather, and custom tapered crescent sword-wave VFX + shattering ground shards.
+- `src/game/vfx3d.ts` — **Procedural Painted VFX Engine**: wispy energy slash textures, shockwave rings, 4-point anime star flares, spinning arcane floor rune sigils, jagged zigzag sky lightning bolts, sculpted ghost dash silhouettes, keystroke quick-slashes, and crimson parry telegraph flashes.
+- `src/game/arena3d.ts` — **Three.js Harmonia Gothic Dark-Fantasy Parallax Arena**: 3-stop luminous backlit mist sky dome, massive Moon/Blood Eclipse, jagged castle skyline, ruined pointed gothic cathedral arches, gnarled dead trees, tilted gravestones & soul braziers, drifting ground mist bands, wet reflective obsidian stone floor, and instanced weather.
 - `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
 - `src/game/sentenceEngine.ts` — Live internet sentence prefetch queue (`dummyjson.com/quotes/random` + Wikipedia random summary) with seamless 3,400-word offline fallback.
 - `src/game/drills.ts` — Multi-word line generators & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
@@ -129,4 +130,8 @@
   - Re-engineered `src/game/fighter3d.ts` after checking Play Store *Shadow Knight* art direction: pitch-black obsidian silhouettes with custom GLSL Fresnel rim-glow halos, sharp blazing cyan/crimson slit eyes, angular spiked pauldrons, pointed winged dark-knight helm (removed straw hat), 7-segment billowing crimson scarf, oversized glowing-edge greatsword, and towering horned demonic bosses (`1.66x` scale) with wing spines and arcane sigil halos.
   - Replaced Torii/dojo staging in `src/game/arena3d.ts` with Harmonia dark-fantasy gothic parallax: 3-stop luminous backlit mist horizon (cyan-teal, blood crimson, cobalt-violet, amethyst), massive glowing Moon/Eclipse, jagged distant castle spires, ruined gothic cathedral arches, gnarled dead trees, tilted gravestones/braziers, drifting ground mist bands, and wet obsidian flagstone floor.
   - Upgraded VFX to custom tapered **crescent sword-wave** geometry, obsidian ground-shatter spikes, blazing center hit flares, and translucent **dash ghost afterimages** (`kind: 'ghost'`); lowered `RoomEnvironment` reflection intensity (`0.24`) so silhouettes remain razor-crisp; tagged & released `v1.6.0` APK.
+- **2026-12-28 — v1.7.0 UnrealBloom Post-Processing & AAA Painted VFX Engine**:
+  - Added real GPU **`EffectComposer` + `RenderPass` + `UnrealBloomPass` + `OutputPass`** (`strength: 0.78, radius: 0.52, threshold: 0.62`, auto-fallback on software WebGL) in `src/components/ArenaCanvas.tsx`.
+  - Created dedicated `src/game/vfx3d.ts` with procedural painted energy-streak slash textures, shockwave rings, 4-point anime starburst hit flares, spinning arcane floor rune sigils, jagged zigzag sky lightning bolts, sculpted ghost dash silhouettes, keystroke quick-slashes on every typed letter, and crimson parry telegraph flashes.
+  - Added dynamic decaying **clash `PointLight` flash** illuminating wet obsidian puddles (`roughness: 0.24, metalness: 0.62`), GPU-instanced bouncing rock debris shards, continuous drifting blade energy embers, and radial anime speed-line impact vignette overlays; tagged & released `v1.7.0` APK.
 
