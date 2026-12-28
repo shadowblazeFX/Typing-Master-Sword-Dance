@@ -54,7 +54,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           mkdir -p ../release
           APK_TAG="${{ github.ref_name }}"
-          APK_TAG="${APK_TAG:-v1.1.0}"
+          APK_TAG="${APK_TAG:-v1.4.0}"
           cp app/build/outputs/apk/debug/app-debug.apk "../release/TypingMaster-SwordDance-${APK_TAG}.apk"
           ls -lh ../release/
 
@@ -71,10 +71,10 @@ jobs:
           name: "Typing Master: Sword Dance ${{ github.ref_name }}"
           body: |
             Automated Android APK build for **Typing Master: Sword Dance** (${{ github.ref_name }}).
-            - Painted PC-game character sprites (Hero Ronin, Soldiers, Oni, Kitsune, Obsidian Shogun)
-            - **120 distinct sword moves** across 6 styles with 22 cinematic VFX patterns & shuffled deck
-            - Monkeytype-style full-line typing deck (`1 cm` default height)
-            - **3,400+ real English words** + live internet sentence prefetching
+            - **Real 3D PBR Armored Fighters** (Three.js WebGL): sculpted samurai armor, helmets, horned bosses, Kitsune tails, flowing capes, and gleaming metallic weapons with live 3D blade-ribbon trails
+            - **1-vs-Many Journey Combat**: face squads of 3 soldiers or towering bosses flanked by royal guards as you advance past glowing Torii gates and stone lanterns
+            - **120 distinct sword moves** across 6 styles with AoE cleave, parry counter-strikes, Flawless Specials, Rare Mythic Arts, and 9 Achievements
+            - Single-line 2× tall horizontal scrolling typing bar (`1 cm` default height) + **3,400+ real English words** & live internet sentences
             - Strictly 2 top-corner buttons (Menu & Pause) for clean landscape phone play
           files: release/*.apk
           generate_release_notes: true

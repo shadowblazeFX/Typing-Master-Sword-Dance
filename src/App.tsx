@@ -650,7 +650,7 @@ export default function App() {
         type="button"
         onClick={() => setMenuOpen(true)}
         aria-label="Open menu"
-        className="fixed top-2 left-2 z-30 pt-safe pl-safe min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-lg bg-[#0a0d12]/65 border border-[#b8925a]/35 text-[#f5f2eb] hover:bg-[#0a0d12]/85 backdrop-blur-sm transition-colors"
+        className="fixed top-2 left-2 z-30 pt-safe pl-safe min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-lg bg-[#0a0d12]/80 border border-[#b8925a]/45 text-[#f5f2eb] hover:bg-[#0a0d12]/95 transition-colors"
       >
         <Menu className="w-5 h-5" />
       </button>
@@ -663,7 +663,7 @@ export default function App() {
           else startSession(mode);
         }}
         aria-label={screen === 'PAUSED' ? 'Resume game' : 'Pause game'}
-        className="fixed top-2 right-2 z-30 pt-safe pr-safe min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-lg bg-[#0a0d12]/65 border border-[#b8925a]/35 text-[#f5f2eb] hover:bg-[#0a0d12]/85 backdrop-blur-sm transition-colors"
+        className="fixed top-2 right-2 z-30 pt-safe pr-safe min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-lg bg-[#0a0d12]/80 border border-[#b8925a]/45 text-[#f5f2eb] hover:bg-[#0a0d12]/95 transition-colors"
       >
         <Pause className="w-5 h-5" />
       </button>

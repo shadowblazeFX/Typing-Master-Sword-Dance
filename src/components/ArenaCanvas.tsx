@@ -1,24 +1,28 @@
-import React, {useEffect, useImperativeHandle, useRef} from 'react';
+import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  ActiveEnemy,
-  ActiveVfx,
-  Afterimage,
-  ArenaAmbient,
-  EnemyArchetype,
-  EnemyAttackVfx,
-  FloatingText,
-  Particle,
-  StageConfig,
-  SwordMove,
-} from '../game/types';
-import {createAmbientPool, QuickSlashRibbon, renderArena} from '../game/renderer';
+  ArenaPropSet,
+  buildArenaEnvironment,
+  disposeArenaEnvironment,
+  disposeSlashEffect3D,
+  getArenaTheme3D,
+  SlashEffect3D,
+  Spark3D,
+  spawnEnemyWaveEffect3D,
+  spawnMoveEffect3D,
+} from '../game/arena3d';
+import {SOLDIER_ARCHETYPES} from '../game/enemies';
 import {
-  createRigState,
-  FighterPoseId,
-  FighterRigState,
-  snapRigForStrike,
-  stepRig,
-} from '../game/fighterRig';
+  buildFighter3D,
+  disposeFighter3D,
+  Fighter3D,
+  getBladeTipWorld,
+  Pose3DId,
+  snapFighterStrike3D,
+  updateFighter3D,
+} from '../game/fighter3d';
+import {EnemyArchetype, StageConfig, SwordMove} from '../game/types';
 
 export interface ArenaHandle {
   triggerStrike: (
@@ -58,28 +62,74 @@ interface ArenaCanvasProps {
   onEnemyHpChange: (hp: number, maxHp: number) => void;
 }
 
-const SLASH_KINDS: QuickSlashRibbon['kind'][] = ['blade', 'arc', 'cross', 'thrust'];
-const ENEMY_ATTACK_STYLES: ActiveEnemy['attackStyle'][] = [
-  'lunge',
-  'leap_slam',
-  'spin_slash',
-  'wave',
-];
-const QUICK_SLASH_COMBOS: {from: FighterPoseId; to: FighterPoseId}[] = [
+interface UnitEnemy {
+  uid: number;
+  archetype: EnemyArchetype;
+  fighter: Fighter3D;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  homeZ: number;
+  y: number;
+  vy: number;
+  knockX: number;
+  state: 'queue' | 'approach' | 'idle' | 'telegraph' | 'attack' | 'recover' | 'hurt' | 'ko';
+  stateTimer: number;
+  attackTimer: number;
+  attackStyle: 'lunge' | 'leap_slam' | 'spin_slash' | 'wave';
+  hasHit: boolean;
+  koTimer: number;
+  isLeader: boolean;
+}
+
+interface ScreenPopup {
+  id: number;
+  text: string;
+  color: string;
+  x: number;
+  y: number;
+  scale: number;
+  life: number;
+  maxLife: number;
+  vx: number;
+  vy: number;
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+}
+
+const SLASH_COMBOS: {from: Pose3DId; to: Pose3DId}[] = [
   {from: 'overhead_windup', to: 'slash_high'},
   {from: 'overhead_windup', to: 'overhead_chop'},
   {from: 'slash_low', to: 'rising_cut'},
-  {from: 'sheathe', to: 'slash_mid'},
+  {from: 'idle', to: 'slash_mid'},
   {from: 'parry', to: 'slash_low'},
   {from: 'dash', to: 'thrust'},
   {from: 'slash_high', to: 'spin_cut'},
 ];
 
-function getHeroScale(height: number): number {
-  return Math.max(0.95, Math.min(2.0, (height * 0.56) / 122));
-}
+const AOE_PATTERNS = new Set([
+  'spinning_vortex',
+  'petal_storm',
+  'dimension_cut',
+  'blade_rain',
+  'twin_dragon',
+  'ground_shatter',
+  'eclipse_nova',
+  'wave_projectile',
+  'chain_lightning',
+]);
 
-function getStrikePoses(move: SwordMove): {from: FighterPoseId; to: FighterPoseId} {
+// Pre-allocated math helpers (zero GC inside animation loop)
+const _v3 = new THREE.Vector3();
+const _v3b = new THREE.Vector3();
+const _dummy = new THREE.Object3D();
+const _colA = new THREE.Color();
+const _colB = new THREE.Color();
+const MAX_SPARKS = 140;
+
+function getStrikePoses(move: SwordMove): {from: Pose3DId; to: Pose3DId} {
   if (
     move.pattern === 'overhead_cleave' ||
     move.pattern === 'meteor_drop' ||
@@ -99,807 +149,946 @@ function getStrikePoses(move: SwordMove): {from: FighterPoseId; to: FighterPoseI
   if (move.motion === 'leap' || move.motion === 'vault') {
     return {from: 'overhead_windup', to: 'jump_slash'};
   }
-  if (move.pattern === 'double_cross' || move.pattern === 'dimension_cut') {
-    return Math.random() > 0.5
-      ? {from: 'overhead_windup', to: 'slash_low'}
-      : {from: 'slash_low', to: 'slash_high'};
-  }
-  return QUICK_SLASH_COMBOS[Math.floor(Math.random() * QUICK_SLASH_COMBOS.length)];
+  return SLASH_COMBOS[Math.floor(Math.random() * SLASH_COMBOS.length)];
 }
 
 export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
   function ArenaCanvas(props, ref) {
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const mountRef = useRef<HTMLDivElement | null>(null);
+    const overlayRef = useRef<HTMLDivElement | null>(null);
     const propsRef = useRef(props);
     propsRef.current = props;
 
-    const bgImageRef = useRef<HTMLImageElement | null>(null);
-    const simRef = useRef<{
-      width: number;
-      height: number;
-      time: number;
-      hitstop: number;
-      playerX: number;
-      playerHomeX: number;
-      playerTargetX: number;
-      playerYOffset: number;
-      playerVy: number;
-      playerLean: number;
-      playerRotation: number;
-      playerHurtFlash: number;
-      playerActiveColor: string;
-      playerPose: string;
-      heroRig: FighterRigState;
-      heroTargetPose: FighterPoseId;
+    const [counterPos, setCounterPos] = useState<{x: number; y: number; visible: boolean}>({
+      x: 0,
+      y: 0,
+      visible: false,
+    });
+    const [squadAliveCount, setSquadAliveCount] = useState(0);
+
+    const worldRef = useRef<{
+      scene: THREE.Scene | null;
+      camera: THREE.PerspectiveCamera | null;
+      renderer: THREE.WebGLRenderer | null;
+      keyLight: THREE.DirectionalLight | null;
+      hemiLight: THREE.HemisphereLight | null;
+      rimLight: THREE.DirectionalLight | null;
+      envSet: ArenaPropSet | null;
+      hero: Fighter3D | null;
+      heroX: number;
+      heroHomeX: number;
+      heroTargetX: number;
+      heroY: number;
+      heroVy: number;
+      heroPose: Pose3DId;
       heroPoseTimer: number;
       heroTrailTimer: number;
+      heroTrailColor: THREE.Color;
       lastSlashIdx: number;
-      motionTimer: number;
+      enemies: UnitEnemy[];
+      leaderArchetype: EnemyArchetype | null;
+      waveCleared: boolean;
+      sparksMesh: THREE.InstancedMesh | null;
+      sparks: Spark3D[];
+      effects: SlashEffect3D[];
+      popups: ScreenPopup[];
+      popupLayer: HTMLDivElement | null;
+      camTargetX: number;
+      camZoomOffset: number;
       shakeMag: number;
-      cameraZoom: number;
-      speedLines: number;
-      screenFlash: number;
-      screenFlashColor: string;
-      enemies: ActiveEnemy[];
-      enemyRigs: Map<number, FighterRigState>;
-      enemyPrevStates: Map<number, ActiveEnemy['state']>;
-      vfxList: ActiveVfx[];
-      enemyAttackVfx: EnemyAttackVfx[];
-      quickSlashes: QuickSlashRibbon[];
-      particles: Particle[];
-      floatingTexts: FloatingText[];
-      afterimages: Afterimage[];
-      ambient: ArenaAmbient[];
+      hitstop: number;
+      journeyScroll: number;
+      time: number;
       nextUid: number;
+      width: number;
+      height: number;
       reducedMotion: boolean;
-      afterimageTick: number;
+      activeColor: string;
     }>({
-      width: 960,
-      height: 360,
-      time: 0,
-      hitstop: 0,
-      playerX: 220,
-      playerHomeX: 220,
-      playerTargetX: 220,
-      playerYOffset: 0,
-      playerVy: 0,
-      playerLean: 0,
-      playerRotation: 0,
-      playerHurtFlash: 0,
-      playerActiveColor: '#f59e0b',
-      playerPose: 'idle',
-      heroRig: createRigState(220, 260, 8),
-      heroTargetPose: 'idle',
+      scene: null,
+      camera: null,
+      renderer: null,
+      keyLight: null,
+      hemiLight: null,
+      rimLight: null,
+      envSet: null,
+      hero: null,
+      heroX: -2.0,
+      heroHomeX: -2.0,
+      heroTargetX: -2.0,
+      heroY: 0,
+      heroVy: 0,
+      heroPose: 'idle',
       heroPoseTimer: 0,
       heroTrailTimer: 0,
+      heroTrailColor: new THREE.Color('#fde68a'),
       lastSlashIdx: -1,
-      motionTimer: 0,
-      shakeMag: 0,
-      cameraZoom: 1,
-      speedLines: 0,
-      screenFlash: 0,
-      screenFlashColor: '#f59e0b',
       enemies: [],
-      enemyRigs: new Map(),
-      enemyPrevStates: new Map(),
-      vfxList: [],
-      enemyAttackVfx: [],
-      quickSlashes: [],
-      particles: [],
-      floatingTexts: [],
-      afterimages: [],
-      ambient: [],
+      leaderArchetype: null,
+      waveCleared: false,
+      sparksMesh: null,
+      sparks: [],
+      effects: [],
+      popups: [],
+      popupLayer: null,
+      camTargetX: 0,
+      camZoomOffset: 0,
+      shakeMag: 0,
+      hitstop: 0,
+      journeyScroll: 0,
+      time: 0,
       nextUid: 1,
+      width: 960,
+      height: 360,
       reducedMotion: false,
-      afterimageTick: 0,
+      activeColor: '#f59e0b',
     });
 
-    useEffect(() => {
-      const img = new Image();
-      img.referrerPolicy = 'no-referrer';
-      img.src = props.stage.imageUrl;
-      img.onload = () => {
-        bgImageRef.current = img;
-      };
-      img.onerror = () => {
-        bgImageRef.current = null;
-      };
-      const sim = simRef.current;
-      sim.ambient = createAmbientPool(props.stage, sim.width, sim.height);
-    }, [props.stage]);
-
-    const spawnSparks = (
-      x: number,
-      y: number,
-      color: string,
-      secondary: string,
-      count: number,
-      shape: Particle['shape'] = 'spark'
-    ) => {
-      const sim = simRef.current;
+    const spawnSparks = (x: number, y: number, z: number, colorHex: string, color2Hex: string, count: number) => {
+      const w = worldRef.current;
+      _colA.set(colorHex);
+      _colB.set(color2Hex);
       for (let i = 0; i < count; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const speed = shape === 'dust' ? 45 + Math.random() * 110 : 100 + Math.random() * 290;
-        sim.particles.push({
+        if (w.sparks.length >= MAX_SPARKS) w.sparks.shift();
+        const theta = Math.random() * Math.PI * 2;
+        const speed = 2.8 + Math.random() * 6.5;
+        w.sparks.push({
           x,
           y,
-          vx: Math.cos(ang) * speed,
-          vy: shape === 'dust' ? -25 - Math.random() * 45 : Math.sin(ang) * speed - 65,
-          size: shape === 'dust' ? 6 + Math.random() * 8 : 3 + Math.random() * 4.5,
-          color: shape === 'dust' ? 'rgba(203, 213, 225, 0.55)' : i % 2 === 0 ? color : secondary,
-          alpha: shape === 'dust' ? 0.45 : 1,
-          life: shape === 'dust' ? 0.38 : 0.35 + Math.random() * 0.4,
-          maxLife: shape === 'dust' ? 0.38 : 0.75,
-          gravity: shape === 'petal' ? 45 : shape === 'dust' ? -20 : 340,
-          shape,
-          rotation: ang,
-          vRot: (Math.random() - 0.5) * 10,
-        });
-      }
-      if (shape !== 'dust') {
-        sim.particles.push({
-          x,
-          y,
-          vx: 0,
-          vy: 0,
-          size: 16,
-          color,
-          alpha: 0.85,
-          life: 0.28,
-          maxLife: 0.28,
-          gravity: 0,
-          shape: 'ring',
-          rotation: 0,
-          vRot: 0,
+          z,
+          vx: Math.cos(theta) * speed,
+          vy: 1.5 + Math.random() * 4.8,
+          vz: (Math.random() - 0.5) * 3.5,
+          life: 0.28 + Math.random() * 0.28,
+          maxLife: 0.56,
+          scale: 0.7 + Math.random() * 0.9,
+          color: (i % 2 === 0 ? _colA : _colB).clone(),
         });
       }
     };
 
-    const spawnFloating = (x: number, y: number, text: string, color: string, scale = 1) => {
-      simRef.current.floatingTexts.push({
-        x,
-        y,
-        vy: -62,
+    const spawnPopup = (x: number, y: number, z: number, text: string, color: string, scale = 1) => {
+      const w = worldRef.current;
+      w.popups.push({
+        id: w.nextUid++,
         text,
         color,
+        x: 0,
+        y: 0,
+        scale,
         life: 0.85,
         maxLife: 0.85,
-        scale,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -48,
+        worldX: x,
+        worldY: y,
+        worldZ: z,
+      });
+    };
+
+    const clearEnemyUnits = () => {
+      const w = worldRef.current;
+      if (!w.scene) return;
+      for (const e of w.enemies) {
+        w.scene.remove(e.fighter.root);
+        w.scene.remove(e.fighter.trailMesh);
+        disposeFighter3D(e.fighter);
+      }
+      w.enemies = [];
+      setSquadAliveCount(0);
+    };
+
+    const reportTotalHp = () => {
+      const w = worldRef.current;
+      let cur = 0;
+      let max = 0;
+      let alive = 0;
+      for (const e of w.enemies) {
+        max += e.maxHp;
+        if (e.state !== 'ko') {
+          cur += Math.max(0, e.hp);
+          alive++;
+        }
+      }
+      setSquadAliveCount(alive);
+      if (max > 0) propsRef.current.onEnemyHpChange(Math.round(cur), Math.round(max));
+    };
+
+    const addEnemyUnit = (
+      archetype: EnemyArchetype,
+      maxHp: number,
+      spawnX: number,
+      z: number,
+      isLeader: boolean,
+      initialState: UnitEnemy['state']
+    ) => {
+      const w = worldRef.current;
+      if (!w.scene) return;
+      const fighter = buildFighter3D({isHero: false, enemy: archetype, facingDir: -1});
+      fighter.root.position.set(spawnX, 0, z);
+      w.scene.add(fighter.root);
+      w.scene.add(fighter.trailMesh);
+
+      w.enemies.push({
+        uid: w.nextUid++,
+        archetype,
+        fighter,
+        hp: maxHp,
+        maxHp,
+        x: spawnX,
+        z,
+        homeZ: z,
+        y: 0,
+        vy: 0,
+        knockX: 0,
+        state: initialState,
+        stateTimer: 0,
+        attackTimer: 2.2 + Math.random() * 1.6,
+        attackStyle: 'lunge',
+        hasHit: false,
+        koTimer: 0,
+        isLeader,
       });
     };
 
     useImperativeHandle(ref, () => ({
       resetArena() {
-        const sim = simRef.current;
-        sim.enemies = [];
-        sim.enemyRigs.clear();
-        sim.enemyPrevStates.clear();
-        sim.vfxList = [];
-        sim.enemyAttackVfx = [];
-        sim.quickSlashes = [];
-        sim.particles = [];
-        sim.floatingTexts = [];
-        sim.afterimages = [];
-        sim.playerX = sim.playerHomeX;
-        sim.playerTargetX = sim.playerHomeX;
-        sim.playerYOffset = 0;
-        sim.playerVy = 0;
-        sim.playerLean = 0;
-        sim.playerRotation = 0;
-        sim.playerHurtFlash = 0;
-        sim.heroTargetPose = 'idle';
-        sim.heroPoseTimer = 0;
-        sim.heroTrailTimer = 0;
-        sim.heroRig = createRigState(sim.playerHomeX, sim.height * 0.72, 8);
-        sim.shakeMag = 0;
-        sim.cameraZoom = 1;
-        sim.speedLines = 0;
-        sim.screenFlash = 0;
+        const w = worldRef.current;
+        clearEnemyUnits();
+        if (w.scene) {
+          for (const fx of w.effects) disposeSlashEffect3D(w.scene, fx);
+        }
+        w.effects = [];
+        w.sparks = [];
+        w.popups = [];
+        w.heroX = w.heroHomeX;
+        w.heroTargetX = w.heroHomeX;
+        w.heroY = 0;
+        w.heroVy = 0;
+        w.heroPose = 'idle';
+        w.heroPoseTimer = 0;
+        w.heroTrailTimer = 0;
+        w.waveCleared = false;
+        w.shakeMag = 0;
+        w.camZoomOffset = 0;
       },
 
       clearEnemies() {
-        const sim = simRef.current;
-        sim.enemies = [];
-        sim.enemyRigs.clear();
-        sim.enemyPrevStates.clear();
+        clearEnemyUnits();
       },
 
       spawnEnemy(archetype: EnemyArchetype, hpMultiplier = 1) {
-        const sim = simRef.current;
-        const maxHp = Math.round(archetype.maxHp * hpMultiplier);
-        const uid = sim.nextUid++;
-        const spawnX = sim.width + 110;
-        // Tight true-duel spacing so extended katana tips clash cleanly in center arena
-        const targetX = sim.width * (archetype.kind === 'boss' ? 0.63 : 0.61);
-        sim.enemyRigs.set(uid, createRigState(spawnX, sim.height * 0.72, archetype.kind === 'boss' ? 9 : 6));
-        sim.enemyPrevStates.set(uid, 'approach');
-        sim.enemies = [
-          {
-            uid,
-            archetype,
-            hp: maxHp,
-            maxHp,
-            x: spawnX,
-            targetX,
-            yOffset: 0,
-            vy: 0,
-            knockbackX: 0,
-            state: 'approach',
-            stateTimer: 0,
-            attackTimer: Math.max(2.6, archetype.attackInterval * 0.85),
-            attackStyle: ENEMY_ATTACK_STYLES[0],
-            hurtFlash: 0,
-            shieldCharges: archetype.id === 'shield_bearer' ? 1 : 0,
-            hasHitDuringAttack: false,
-          },
-        ];
-        propsRef.current.onEnemyHpChange(maxHp, maxHp);
+        const w = worldRef.current;
+        clearEnemyUnits();
+        w.leaderArchetype = archetype;
+        w.waveCleared = false;
+
+        // True 1-vs-Many Journey Wave!
+        // Normal wave: Frontline enemy + 2 flanking soldiers stepping in from down the road
+        // Boss wave: Towering Boss flanked by 2 Royal Guards
+        const mainHp = Math.round(archetype.maxHp * hpMultiplier);
+        if (archetype.kind === 'boss') {
+          const guardArch = SOLDIER_ARCHETYPES[Math.floor(Math.random() * 3)];
+          const guardHp = Math.round(guardArch.maxHp * 0.55 * hpMultiplier);
+          addEnemyUnit(guardArch, guardHp, 5.2, -0.85, false, 'approach');
+          addEnemyUnit(archetype, mainHp, 7.4, 0.0, true, 'queue');
+          addEnemyUnit(guardArch, guardHp, 9.2, 0.9, false, 'queue');
+        } else {
+          const wingA = SOLDIER_ARCHETYPES[(SOLDIER_ARCHETYPES.indexOf(archetype) + 1) % SOLDIER_ARCHETYPES.length];
+          const wingB = SOLDIER_ARCHETYPES[(SOLDIER_ARCHETYPES.indexOf(archetype) + 2) % SOLDIER_ARCHETYPES.length];
+          addEnemyUnit(archetype, mainHp, 5.2, 0.0, true, 'approach');
+          addEnemyUnit(wingA, Math.round(mainHp * 0.65), 7.6, -1.05, false, 'queue');
+          addEnemyUnit(wingB, Math.round(mainHp * 0.65), 9.4, 0.95, false, 'queue');
+        }
+
+        // Scroll journey bridge forward slightly on each new wave
+        w.journeyScroll += 4.5;
+        reportTotalHp();
       },
 
       triggerQuickSlash(color = '#fde68a') {
-        const sim = simRef.current;
-        const enemy = sim.enemies.find((e) => e.state !== 'dead');
-        const groundY = sim.height * 0.87;
-        const heroScale = getHeroScale(sim.height);
-        const clashDist = Math.round(112 * heroScale);
-        const enemyX = enemy ? enemy.x + enemy.knockbackX : sim.width * 0.62;
-        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 105 : 74) * Math.min(1.25, heroScale * 0.86);
+        const w = worldRef.current;
+        const target = w.enemies.find((e) => e.state !== 'ko');
+        w.activeColor = color;
+        w.heroTrailColor.set(color);
 
-        // Close directly to blade-tip clash range so katana EDGE cuts through enemy torso!
-        const meleeX = Math.max(sim.playerHomeX, enemyX - clashDist);
-        sim.playerX += (meleeX - sim.playerX) * 0.68;
-        sim.playerTargetX = meleeX;
-        sim.playerLean = 0.34;
-        sim.motionTimer = 0.22;
-        sim.playerActiveColor = color;
+        let idx = Math.floor(Math.random() * SLASH_COMBOS.length);
+        if (idx === w.lastSlashIdx) idx = (idx + 1) % SLASH_COMBOS.length;
+        w.lastSlashIdx = idx;
+        const combo = SLASH_COMBOS[idx];
+        if (w.hero) snapFighterStrike3D(w.hero, combo.from, combo.to);
+        w.heroPose = combo.to;
+        w.heroPoseTimer = 0.28;
+        w.heroTrailTimer = 0.26;
 
-        // Pick a fresh martial-arts slash combo (never repeating the same swing twice in a row)
-        let idx = Math.floor(Math.random() * QUICK_SLASH_COMBOS.length);
-        if (idx === sim.lastSlashIdx) idx = (idx + 1) % QUICK_SLASH_COMBOS.length;
-        sim.lastSlashIdx = idx;
-        const combo = QUICK_SLASH_COMBOS[idx];
-        snapRigForStrike(sim.heroRig, combo.from, combo.to);
-        sim.heroTargetPose = combo.to;
-        sim.heroPoseTimer = 0.28;
-        sim.heroTrailTimer = 0.26;
+        if (target) {
+          // True blade-tip clash range in 3D space!
+          const clashDist = target.archetype.kind === 'boss' ? 2.1 : 1.85;
+          const desiredX = Math.max(w.heroHomeX, target.x - clashDist);
+          w.heroX += (desiredX - w.heroX) * 0.65;
+          w.heroTargetX = desiredX;
 
-        // Randomized slash style & angle on every keystroke so no two slashes look identical!
-        const kind = SLASH_KINDS[Math.floor(Math.random() * SLASH_KINDS.length)];
-        const angle = (Math.random() - 0.5) * 1.9;
-        sim.quickSlashes.push({
-          x: enemyX + (Math.random() - 0.5) * 28,
-          y: targetY + (Math.random() - 0.5) * 34,
-          angle,
-          length: 118 + Math.random() * 58,
-          color,
-          life: 0.2,
-          maxLife: 0.2,
-          kind,
-        });
-
-        if (enemy) {
-          enemy.hurtFlash = Math.max(enemy.hurtFlash, 0.12);
-          enemy.knockbackX = Math.min(34, enemy.knockbackX + 7);
-          spawnSparks(enemyX - 10, targetY, color, '#f59e0b', 7, 'spark');
-          spawnSparks(sim.playerX, groundY - 6, '#e2e8f0', '#cbd5e1', 2, 'dust');
+          target.fighter.hurtFlash = Math.max(target.fighter.hurtFlash, 0.35);
+          target.knockX = Math.min(0.65, target.knockX + 0.14);
+          if (w.hero) {
+            getBladeTipWorld(w.hero, _v3);
+            spawnSparks(_v3.x, _v3.y, _v3.z, color, '#f59e0b', 9);
+          } else {
+            spawnSparks(target.x - 0.3, 1.35, target.z, color, '#f59e0b', 9);
+          }
+          w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.06);
         }
       },
 
       triggerStrike(move: SwordMove, damage: number, tierLabel): {defeated: boolean; parried: boolean} {
-        const sim = simRef.current;
-        const enemy = sim.enemies.find((e) => e.state !== 'dead');
-        const groundY = sim.height * 0.87;
-        const heroScale = getHeroScale(sim.height);
-        const clashDist = Math.round(112 * heroScale);
-        const targetX = enemy ? enemy.x + enemy.knockbackX : sim.width * 0.62;
-        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 105 : 74) * Math.min(1.25, heroScale * 0.86);
+        const w = worldRef.current;
+        const target = w.enemies.find((e) => e.state !== 'ko');
         const isHigh = tierLabel === 'flawless_special' || tierLabel === 'rare' || move.tier >= 5;
 
-        sim.playerActiveColor = move.color;
-        sim.playerPose = move.motion;
-        sim.motionTimer = move.duration;
-        sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : move.shake);
-        sim.hitstop = Math.max(sim.hitstop, sim.reducedMotion ? 0 : move.hitstop);
-
-        // Coiled windup -> ferocious full-body Shadow Fight strike with live blade-tip ribbon!
-        const strikePoses = getStrikePoses(move);
-        snapRigForStrike(sim.heroRig, strikePoses.from, strikePoses.to);
-        sim.heroTargetPose = strikePoses.to;
-        sim.heroPoseTimer = Math.max(0.36, move.duration * 0.82);
-        sim.heroTrailTimer = Math.max(0.34, move.duration * 0.78);
-
-        if (!sim.reducedMotion) {
-          sim.cameraZoom = Math.max(
-            sim.cameraZoom,
-            tierLabel === 'rare' ? 1.11 : isHigh ? 1.075 : move.tier >= 3 ? 1.04 : 1.022
-          );
-          if (move.motion === 'dash' || move.motion === 'blink' || isHigh) {
-            sim.speedLines = tierLabel === 'rare' ? 1.0 : 0.78;
-          }
+        w.activeColor = move.color;
+        w.heroTrailColor.set(move.color);
+        const strike = getStrikePoses(move);
+        if (w.hero) snapFighterStrike3D(w.hero, strike.from, strike.to);
+        w.heroPose = strike.to;
+        w.heroPoseTimer = Math.max(0.36, move.duration * 0.78);
+        w.heroTrailTimer = Math.max(0.34, move.duration * 0.78);
+        w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : Math.min(0.34, move.shake * 0.018));
+        w.hitstop = Math.max(w.hitstop, w.reducedMotion ? 0 : Math.min(0.08, move.hitstop));
+        if (!w.reducedMotion) {
+          w.camZoomOffset = Math.max(w.camZoomOffset, tierLabel === 'rare' ? 1.55 : isHigh ? 1.05 : 0.45);
         }
 
-        // True blade-tip contact & cross-through motion choreography!
+        const clashDist = target?.archetype.kind === 'boss' ? 2.1 : 1.85;
+        const tx = target ? target.x : 1.6;
+        const tz = target ? target.z : 0;
+
         switch (move.motion) {
           case 'dash':
-            sim.playerX = Math.max(sim.playerHomeX, targetX - clashDist - 46);
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - clashDist + 8);
-            sim.playerLean = 0.42;
-            spawnSparks(sim.playerX, groundY - 6, '#e2e8f0', '#cbd5e1', 5, 'dust');
+            w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist + 0.15);
             break;
           case 'blink':
-            sim.afterimages.push({
-              x: sim.playerX,
-              y: groundY,
-              pose: 'dash',
-              alpha: 0.95,
-              color: move.color,
-              lean: 0.35,
-            });
-            // Slice cleanly RIGHT THROUGH the enemy to the far side!
-            sim.playerX = Math.max(sim.playerHomeX, targetX - clashDist);
-            sim.playerTargetX = Math.min(sim.width * 0.86, targetX + clashDist * 0.95);
-            sim.playerLean = 0.44;
+            w.heroX = tx - clashDist * 0.9;
+            w.heroTargetX = Math.min(4.6, tx + clashDist * 0.95);
             break;
           case 'leap':
           case 'vault':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - clashDist * 0.9);
-            sim.playerVy = move.motion === 'vault' ? 430 : 350;
-            sim.playerLean = 0.28;
+            w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist * 0.85);
+            w.heroVy = move.motion === 'vault' ? 6.8 : 5.6;
             break;
           case 'spin':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - clashDist * 0.92);
-            sim.playerVy = 210;
-            sim.heroPoseTimer = 0.42;
-            sim.playerRotation = 0.15;
+            w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist * 0.85);
+            w.heroVy = 3.2;
             break;
           case 'backflip':
-            sim.playerX = Math.max(sim.playerHomeX, targetX - clashDist);
-            sim.playerTargetX = Math.max(sim.width * 0.16, sim.playerHomeX - 28);
-            sim.playerVy = 285;
-            sim.playerLean = -0.25;
+            w.heroTargetX = Math.max(-3.6, w.heroHomeX - 0.8);
+            w.heroVy = 4.6;
             break;
-          case 'glide':
-          case 'stance':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - clashDist);
-            sim.playerLean = 0.26;
+          default:
+            w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist);
             break;
         }
 
-        if (isHigh) {
-          sim.screenFlash = tierLabel === 'rare' ? 1.0 : 0.72;
-          sim.screenFlashColor = move.secondaryColor;
+        if (w.scene) {
+          w.effects.push(spawnMoveEffect3D(w.scene, move, tx, 1.35, tz, tierLabel));
         }
+        spawnSparks(tx, 1.35, tz, move.color, move.secondaryColor, isHigh ? 28 : 16);
 
-        sim.vfxList.push({
-          id: sim.nextUid++,
-          move,
-          x: sim.playerX,
-          y: targetY,
-          targetX,
-          targetY,
-          elapsed: 0,
-          duration: move.duration,
-          facing: 1,
-          seed: Math.random(),
-        });
-
-        spawnSparks(
-          targetX,
-          targetY,
-          move.color,
-          move.secondaryColor,
-          isHigh ? 26 : 14,
-          move.pattern === 'petal_storm' ? 'petal' : 'spark'
-        );
-        spawnSparks(targetX, groundY - 4, '#e2e8f0', '#94a3b8', 5, 'dust');
-
-        if (!enemy) return {defeated: false, parried: false};
+        if (!target) return {defeated: false, parried: false};
 
         let parried = false;
         let finalDamage = damage;
 
-        // True Fighting-Game Parry! Striking during enemy telegraph interrupts & stuns!
-        if (enemy.state === 'telegraph' || (enemy.state === 'attack' && !enemy.hasHitDuringAttack)) {
+        // Fighting-game PARRY on enemy telegraph!
+        if (target.state === 'telegraph' || (target.state === 'attack' && !target.hasHit)) {
           parried = true;
           finalDamage = Math.round(damage * 1.45);
-          enemy.state = 'hurt';
-          enemy.stateTimer = 0.85;
-          enemy.yOffset = 0;
-          enemy.vy = 0;
-          enemy.attackTimer = Math.max(2.4, enemy.archetype.attackInterval * 0.9);
-          enemy.knockbackX = Math.min(72, enemy.knockbackX + 46);
-          snapRigForStrike(sim.heroRig, 'parry', 'rising_cut');
-          sim.heroTargetPose = 'rising_cut';
-          sim.heroPoseTimer = 0.34;
-          sim.heroTrailTimer = 0.32;
-          spawnSparks(targetX - 18, targetY, '#fde047', '#ffffff', 20, 'spark');
-          spawnFloating(targetX, targetY - 76, 'PARRY! +45%', '#fde047', 1.28);
-        } else {
-          // Physical knockback push on every hit!
-          enemy.knockbackX = Math.min(58, enemy.knockbackX + (isHigh ? 34 : 20));
+          target.state = 'hurt';
+          target.stateTimer = 0.85;
+          target.y = 0;
+          target.vy = 0;
+          target.attackTimer = 2.6;
+          target.knockX = Math.min(1.5, target.knockX + 0.95);
+          if (w.hero) snapFighterStrike3D(w.hero, 'parry', 'rising_cut');
+          spawnSparks(tx - 0.4, 1.5, tz, '#fde047', '#ffffff', 22);
+          spawnPopup(tx, 2.55, tz, 'PARRY! +45%', '#fde047', 1.25);
         }
 
-        enemy.hp = Math.max(0, enemy.hp - finalDamage);
-        enemy.hurtFlash = 0.24;
-        const dmgColor =
-          tierLabel === 'rare' ? '#fde047' : tierLabel === 'flawless_special' ? '#f59e0b' : move.color;
-        spawnFloating(
-          targetX + (Math.random() - 0.5) * 28,
-          targetY - 38,
-          `-${finalDamage}${tierLabel === 'rare' ? '!' : ''}`,
-          dmgColor,
-          tierLabel === 'rare' ? 1.48 : isHigh ? 1.28 : 1.05
-        );
-        propsRef.current.onEnemyHpChange(enemy.hp, enemy.maxHp);
+        // Apply primary hit + AoE cleave across flanking squadmates!
+        const isAoe = AOE_PATTERNS.has(move.pattern) || tierLabel === 'rare';
+        const hitTargets = isAoe
+          ? w.enemies.filter((e) => e.state !== 'ko' && Math.abs(e.x - tx) < 3.9)
+          : [target];
 
-        if (enemy.hp <= 0) {
-          enemy.state = 'dead';
-          sim.screenFlash = 0.95;
-          sim.screenFlashColor = '#fde047';
-          spawnSparks(
-            targetX,
-            targetY,
-            move.color,
-            '#f43f5e',
-            enemy.archetype.kind === 'boss' ? 48 : 24,
-            'spark'
+        for (const e of hitTargets) {
+          const appliedDmg = e.uid === target.uid ? finalDamage : Math.round(finalDamage * 0.48);
+          e.hp = Math.max(0, e.hp - appliedDmg);
+          e.fighter.hurtFlash = 0.95;
+          e.knockX = Math.min(1.4, e.knockX + (isHigh ? 0.55 : 0.34));
+          spawnPopup(
+            e.x,
+            e.archetype.kind === 'boss' ? 2.85 : 2.25,
+            e.z,
+            `-${appliedDmg}${tierLabel === 'rare' && e.uid === target.uid ? '!' : ''}`,
+            tierLabel === 'rare' ? '#fde047' : tierLabel === 'flawless_special' ? '#f59e0b' : move.color,
+            tierLabel === 'rare' ? 1.38 : isHigh ? 1.18 : 1.0
           );
-          propsRef.current.onEnemyDefeated(enemy.archetype);
+
+          if (e.hp <= 0 && e.state !== 'ko') {
+            e.state = 'ko';
+            e.koTimer = 1.6;
+            e.vy = 4.2;
+            e.knockX = 1.85;
+            spawnSparks(e.x, 1.3, e.z, move.color, '#ef4444', e.archetype.kind === 'boss' ? 40 : 20);
+          }
+        }
+
+        reportTotalHp();
+
+        const remaining = w.enemies.filter((e) => e.state !== 'ko').length;
+        if (remaining === 0 && !w.waveCleared) {
+          w.waveCleared = true;
+          propsRef.current.onEnemyDefeated(w.leaderArchetype ?? target.archetype);
           return {defeated: true, parried};
         }
         return {defeated: false, parried};
       },
     }));
 
+    // Rebuild 3D stage environment cleanly whenever stage theme changes
     useEffect(() => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      const w = worldRef.current;
+      if (!w.scene || !w.renderer || !w.keyLight || !w.hemiLight || !w.rimLight) return;
+      if (w.envSet) disposeArenaEnvironment(w.scene, w.envSet);
 
-      const sim = simRef.current;
-      sim.reducedMotion =
+      const theme = getArenaTheme3D(props.stage);
+      w.keyLight.color.setHex(theme.keyColor);
+      w.keyLight.intensity = theme.keyInt;
+      w.hemiLight.color.setHex(theme.hemiSky);
+      w.hemiLight.groundColor.setHex(theme.hemiGround);
+      w.hemiLight.intensity = theme.hemiInt;
+      w.rimLight.color.setHex(theme.rimColor);
+      w.rimLight.intensity = theme.rimInt;
+
+      const isSoftwareGl = w.renderer.shadowMap.enabled === false;
+      w.envSet = buildArenaEnvironment(w.scene, w.renderer, props.stage, isSoftwareGl);
+    }, [props.stage]);
+
+    // Main isolated Three.js WebGL initialization & render loop
+    useEffect(() => {
+      const mount = mountRef.current;
+      if (!mount) return;
+      const w = worldRef.current;
+      w.reducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      const handleResize = () => {
-        const parent = canvas.parentElement;
-        if (!parent) return;
-        const rect = parent.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        sim.width = Math.max(320, rect.width);
-        sim.height = Math.max(180, rect.height);
-        canvas.width = Math.round(sim.width * dpr);
-        canvas.height = Math.round(sim.height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        sim.playerHomeX = sim.width * 0.33;
-        if (sim.motionTimer <= 0) {
-          sim.playerTargetX = sim.playerHomeX;
-          sim.playerX = sim.playerHomeX;
+      // Software WebGL guard reading GPU renderer string (never userAgent)
+      const isSoftwareGl = (() => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl2');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return true;
         }
-        for (const e of sim.enemies) {
-          e.targetX = sim.width * (e.archetype.kind === 'boss' ? 0.63 : 0.61);
-          if (e.state === 'idle') e.x = e.targetX;
-        }
-        if (sim.ambient.length === 0) {
-          sim.ambient = createAmbientPool(propsRef.current.stage, sim.width, sim.height);
-        }
-      };
+      })();
 
-      handleResize();
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      mount.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+
+      // Mandatory studio RoomEnvironment reflection so metals/blades gleam realistically
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = roomTex;
+      pmrem.dispose();
+
+      const rect = mount.getBoundingClientRect();
+      w.width = Math.max(320, rect.width);
+      w.height = Math.max(180, rect.height);
+      renderer.setSize(w.width, w.height, false);
+
+      const camera = new THREE.PerspectiveCamera(36, w.width / w.height, 0.2, 95);
+      camera.position.set(0.2, 2.35, 9.2);
+      camera.lookAt(0.2, 1.35, 0);
+
+      // 3-point + dramatic rim studio lighting rig (Tekken/Shadow Fight contrast)
+      const theme = getArenaTheme3D(propsRef.current.stage);
+      const hemiLight = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiInt);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(theme.keyColor, theme.keyInt);
+      keyLight.position.set(-4.5, 9.5, 7.5);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.left = -9;
+      keyLight.shadow.camera.right = 9;
+      keyLight.shadow.camera.top = 7;
+      keyLight.shadow.camera.bottom = -4;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 26;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.025;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(theme.rimColor, theme.rimInt);
+      rimLight.position.set(3.5, 5.2, -6.5);
+      scene.add(rimLight);
+
+      // Initial stage environment
+      const envSet = buildArenaEnvironment(scene, renderer, propsRef.current.stage, isSoftwareGl);
+
+      // Hero 3D Armored Ronin
+      const hero = buildFighter3D({isHero: true, facingDir: 1});
+      hero.root.position.set(w.heroHomeX, 0, 0);
+      scene.add(hero.root);
+      scene.add(hero.trailMesh);
+
+      // GPU-instanced spark pool
+      const sparkGeo = new THREE.BoxGeometry(0.18, 0.04, 0.04);
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      });
+      const sparksMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, MAX_SPARKS);
+      sparksMesh.frustumCulled = false;
+      sparksMesh.count = 0;
+      scene.add(sparksMesh);
+
+      w.scene = scene;
+      w.camera = camera;
+      w.renderer = renderer;
+      w.keyLight = keyLight;
+      w.hemiLight = hemiLight;
+      w.rimLight = rimLight;
+      w.envSet = envSet;
+      w.hero = hero;
+      w.sparksMesh = sparksMesh;
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      const handleResize = () => {
+        const r = mount.getBoundingClientRect();
+        w.width = Math.max(320, r.width);
+        w.height = Math.max(180, r.height);
+        camera.aspect = w.width / w.height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w.width, w.height, false);
+      };
       window.addEventListener('resize', handleResize);
 
-      let rafId = 0;
+      let frameId = 0;
+      let disposed = false;
       let lastTs = performance.now();
 
-      const tick = (ts: number) => {
-        const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
-        lastTs = ts;
+      function afterDraw(cb: () => void) {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (!gl || typeof gl.fenceSync !== 'function') {
+          frameId = window.setTimeout(cb, 80);
+          return;
+        }
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) return;
+          const status = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (status === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 6);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 6);
+      }
+
+      const updatePopupDOM = () => {
+        const layer = overlayRef.current;
+        if (!layer) return;
+        let html = '';
+        for (const pop of w.popups) {
+          const alpha = Math.max(0, Math.min(1, (pop.life / pop.maxLife) * 1.4));
+          html += `<div style="position:absolute;left:${pop.x.toFixed(1)}px;top:${pop.y.toFixed(1)}px;transform:translate(-50%,-50%) scale(${pop.scale.toFixed(2)});opacity:${alpha.toFixed(2)};color:${pop.color};font-family:'JetBrains Mono',monospace;font-weight:800;font-size:16px;text-shadow:0 2px 6px rgba(0,0,0,0.95);white-space:nowrap;">${pop.text}</div>`;
+        }
+        layer.innerHTML = html;
+      };
+
+      const tick = () => {
+        if (disposed) return;
+        const now = performance.now();
+        const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+        lastTs = now;
         const p = propsRef.current;
 
         if (!p.paused) {
-          sim.time += rawDt;
+          w.time += rawDt;
 
-          if (sim.hitstop > 0) {
-            sim.hitstop = Math.max(0, sim.hitstop - rawDt);
+          if (w.hitstop > 0) {
+            w.hitstop = Math.max(0, w.hitstop - rawDt);
           } else {
             const dt = rawDt;
-            const groundY = sim.height * 0.87;
-            const heroScale = getHeroScale(sim.height);
 
-            // Player motion & recovery
-            sim.playerX += (sim.playerTargetX - sim.playerX) * Math.min(1, dt * 13);
-
-            if (sim.playerYOffset > 0 || sim.playerVy > 0) {
-              sim.playerYOffset += sim.playerVy * dt;
-              sim.playerVy -= 1150 * dt;
-              if (sim.playerYOffset <= 0) {
-                sim.playerYOffset = 0;
-                sim.playerVy = 0;
-                spawnSparks(sim.playerX, groundY - 4, '#e2e8f0', '#94a3b8', 4, 'dust');
+            // Smooth journey floor & prop scrolling when advancing waves
+            if (w.journeyScroll > 0.02 && w.envSet) {
+              const step = Math.min(w.journeyScroll, dt * 6.0);
+              w.journeyScroll -= step;
+              if (w.envSet.groundMat.map) {
+                w.envSet.groundMat.map.offset.x += step * 0.18;
+              }
+              if (w.envSet.groundMat.roughnessMap) {
+                w.envSet.groundMat.roughnessMap.offset.x += step * 0.18;
+              }
+              for (const prop of w.envSet.scrollObjects) {
+                prop.position.x -= step * 1.25;
+                if (prop.position.x < -24) prop.position.x += 48;
               }
             }
 
-            if (sim.playerPose === 'spin' || sim.playerPose === 'backflip') {
-              if (sim.motionTimer > 0.08 && sim.playerYOffset > 4) {
-                sim.playerRotation += dt * Math.PI * (sim.playerPose === 'backflip' ? -6 : 6);
-              } else {
-                sim.playerRotation *= Math.pow(0.02, dt);
-              }
-            } else {
-              sim.playerRotation *= Math.pow(0.02, dt);
-            }
-
-            if (sim.motionTimer > 0) {
-              sim.motionTimer -= dt;
-              sim.afterimageTick += dt;
-              if (sim.afterimageTick > 0.045 && sim.motionTimer > 0.08) {
-                sim.afterimageTick = 0;
-                sim.afterimages.push({
-                  x: sim.playerX,
-                  y: groundY - sim.playerYOffset,
-                  pose: sim.playerPose,
-                  alpha: 0.78,
-                  color: sim.playerActiveColor,
-                  lean: sim.playerLean,
-                });
-              }
-              if (sim.motionTimer <= 0) {
-                sim.playerTargetX = sim.playerHomeX;
-                sim.playerLean = 0;
-                sim.playerPose = 'idle';
-              }
-            } else {
-              sim.playerTargetX = sim.playerHomeX;
-              sim.playerLean *= Math.pow(0.05, dt);
-            }
-
-            // Smooth Shadow Fight full-body skeletal rig animation for Hero
-            if (sim.heroPoseTimer > 0) {
-              sim.heroPoseTimer = Math.max(0, sim.heroPoseTimer - dt);
-              if (sim.heroPoseTimer <= 0) {
-                sim.heroTargetPose = 'idle';
+            // Hero movement & jump physics
+            w.heroX = THREE.MathUtils.damp(w.heroX, w.heroTargetX, 11, dt);
+            if (w.heroY > 0 || w.heroVy > 0) {
+              w.heroY += w.heroVy * dt;
+              w.heroVy -= 18 * dt;
+              if (w.heroY <= 0) {
+                w.heroY = 0;
+                w.heroVy = 0;
               }
             }
-            sim.heroTrailTimer = Math.max(0, sim.heroTrailTimer - dt);
-            stepRig(
-              sim.heroRig,
-              sim.heroTargetPose,
-              dt,
-              sim.heroTargetPose === 'idle' ? 9 : 25
-            );
+            if (w.heroPoseTimer > 0) {
+              w.heroPoseTimer -= dt;
+              if (w.heroPoseTimer <= 0) {
+                w.heroPose = 'idle';
+                w.heroTargetX = w.heroHomeX;
+              }
+            }
+            w.heroTrailTimer = Math.max(0, w.heroTrailTimer - dt);
 
-            sim.playerHurtFlash = Math.max(0, sim.playerHurtFlash - dt * 3);
-            sim.screenFlash = Math.max(0, sim.screenFlash - dt * 3.8);
-            sim.shakeMag = Math.max(0, sim.shakeMag - dt * 28);
-            sim.cameraZoom = 1 + (sim.cameraZoom - 1) * Math.pow(0.014, dt);
-            sim.speedLines = Math.max(0, sim.speedLines - dt * 2.8);
+            if (w.hero) {
+              w.hero.root.position.set(w.heroX, w.heroY, 0);
+              updateFighter3D(w.hero, dt, w.time, {
+                pose: w.heroPose,
+                speed: w.heroPose === 'idle' ? 9 : 24,
+                recordTrail: w.heroTrailTimer > 0,
+                trailColor: w.heroTrailColor,
+                airY: w.heroY,
+              });
+            }
 
-            // Real Fighting-Game Enemy AI: approach -> footwork -> ! COUNTER telegraph -> full attack lunge/leap/spin/wave -> recover!
-            for (const enemy of sim.enemies) {
-              if (enemy.state === 'dead') continue;
-              enemy.hurtFlash = Math.max(0, enemy.hurtFlash - dt * 3);
-              enemy.knockbackX *= Math.pow(0.018, dt);
+            // 1-vs-Many Enemy Squad AI: active duelist clashes while queue paces & steps up!
+            const living = w.enemies.filter((e) => e.state !== 'ko');
+            let activeDuelist: UnitEnemy | null = null;
+            for (const e of living) {
+              if (e.state !== 'queue') {
+                activeDuelist = e;
+                break;
+              }
+            }
+            if (!activeDuelist && living.length > 0) {
+              activeDuelist = living[0];
+              activeDuelist.state = 'approach';
+            }
 
-              if (enemy.yOffset > 0 || enemy.vy > 0) {
-                enemy.yOffset += enemy.vy * dt;
-                enemy.vy -= 1050 * dt;
-                if (enemy.yOffset <= 0) {
-                  enemy.yOffset = 0;
-                  enemy.vy = 0;
-                  spawnSparks(enemy.x, groundY - 4, '#e2e8f0', '#94a3b8', 6, 'dust');
+            let showCounter = false;
+            let counterX = 0;
+            let counterY = 0;
+            let queueIdx = 0;
+
+            for (const e of w.enemies) {
+              e.knockX *= Math.pow(0.025, dt);
+              if (e.y > 0 || e.vy > 0) {
+                e.y += e.vy * dt;
+                e.vy -= 18 * dt;
+                if (e.y <= 0) {
+                  e.y = 0;
+                  e.vy = 0;
                 }
               }
 
-              if (enemy.state === 'approach') {
-                enemy.x += (enemy.targetX - enemy.x) * Math.min(1, dt * 6.5);
-                if (Math.abs(enemy.x - enemy.targetX) < 6) {
-                  enemy.x = enemy.targetX;
-                  enemy.state = 'idle';
+              let pose: Pose3DId = 'idle';
+              let recTrail = false;
+              const isFront = activeDuelist?.uid === e.uid;
+
+              if (e.state === 'ko') {
+                e.koTimer -= dt;
+                pose = 'ko';
+                e.x += dt * 1.4;
+              } else if (e.state === 'queue' && !isFront) {
+                queueIdx++;
+                const holdX = 3.2 + queueIdx * 1.65;
+                e.x = THREE.MathUtils.damp(e.x, holdX, 4, dt);
+                e.z = THREE.MathUtils.damp(e.z, e.homeZ + Math.sin(w.time * 1.6 + e.uid) * 0.16, 4, dt);
+                pose = Math.abs(e.x - holdX) > 0.35 ? 'run' : 'idle';
+              } else if (e.state === 'approach') {
+                const duelX = e.archetype.kind === 'boss' ? 1.55 : 1.25;
+                e.x = THREE.MathUtils.damp(e.x, duelX, 5.5, dt);
+                e.z = THREE.MathUtils.damp(e.z, 0, 5, dt);
+                pose = 'dash';
+                if (Math.abs(e.x - duelX) < 0.14) {
+                  e.state = 'idle';
                 }
-              } else if (enemy.state === 'hurt') {
-                enemy.stateTimer -= dt;
-                if (enemy.stateTimer <= 0) enemy.state = 'idle';
-              } else if (enemy.state === 'idle' && !p.zenMode && p.showHud) {
-                // Subtle fighting-game pacing footwork
-                enemy.x += (enemy.targetX + Math.sin(sim.time * 2.2) * 14 - enemy.x) * Math.min(1, dt * 4);
-                enemy.attackTimer -= dt;
-                if (enemy.attackTimer <= 0) {
-                  enemy.state = 'telegraph';
-                  enemy.attackStyle =
-                    ENEMY_ATTACK_STYLES[Math.floor(Math.random() * ENEMY_ATTACK_STYLES.length)];
-                  enemy.stateTimer = enemy.archetype.kind === 'boss' ? 1.25 : 1.1;
-                  enemy.hasHitDuringAttack = false;
-                  // Pull back wind-up stance
-                  enemy.knockbackX = 16;
-                }
-              } else if (enemy.state === 'telegraph') {
-                enemy.stateTimer -= dt;
-                if (enemy.stateTimer <= 0) {
-                  enemy.state = 'attack';
-                  enemy.stateTimer = enemy.attackStyle === 'leap_slam' ? 0.56 : 0.42;
-                  if (enemy.attackStyle === 'leap_slam') {
-                    enemy.vy = 340;
+              } else if (e.state === 'hurt') {
+                e.stateTimer -= dt;
+                pose = 'hurt';
+                if (e.stateTimer <= 0) e.state = 'idle';
+              } else if (e.state === 'idle') {
+                const duelX = e.archetype.kind === 'boss' ? 1.55 : 1.25;
+                e.x = THREE.MathUtils.damp(e.x, duelX + Math.sin(w.time * 2.1 + e.uid) * 0.25, 3.5, dt);
+                e.z = THREE.MathUtils.damp(e.z, 0, 5, dt);
+                pose = 'idle';
+                if (!p.zenMode && p.showHud && isFront) {
+                  e.attackTimer -= dt;
+                  if (e.attackTimer <= 0) {
+                    e.state = 'telegraph';
+                    const styles: UnitEnemy['attackStyle'][] = ['lunge', 'leap_slam', 'spin_slash', 'wave'];
+                    e.attackStyle = styles[Math.floor(Math.random() * styles.length)];
+                    e.stateTimer = e.archetype.kind === 'boss' ? 1.25 : 1.08;
+                    e.hasHit = false;
                   }
-                  spawnSparks(enemy.x, groundY - 4, '#f43f5e', '#cbd5e1', 5, 'dust');
                 }
-              } else if (enemy.state === 'attack') {
-                enemy.stateTimer -= dt;
-                const impactX = sim.playerX + Math.round(108 * heroScale);
-                enemy.x += (impactX - enemy.x) * Math.min(1, dt * 15);
-
-                // Strike connects right at player's body with full enemy slash VFX & knockback!
-                if (!enemy.hasHitDuringAttack && (Math.abs(enemy.x - impactX) < 42 || enemy.stateTimer < 0.22)) {
-                  enemy.hasHitDuringAttack = true;
-                  const hitY = groundY - 78 * Math.min(1.2, heroScale * 0.85);
-                  sim.enemyAttackVfx.push({
-                    x: sim.playerX + 14,
-                    y: hitY,
-                    color: '#ef4444',
-                    accent: enemy.archetype.accentColor,
-                    angle: enemy.attackStyle === 'lunge' ? 0.45 : -0.5,
-                    elapsed: 0,
-                    duration: 0.36,
-                    style: enemy.attackStyle,
-                  });
-                  sim.playerHurtFlash = 0.9;
-                  sim.heroTargetPose = 'hurt';
-                  sim.heroPoseTimer = 0.26;
-                  sim.playerX = Math.max(sim.width * 0.12, sim.playerX - 38);
-                  sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : 12);
-                  spawnSparks(sim.playerX + 16, hitY, '#f43f5e', '#fb923c', 16, 'spark');
-                  spawnFloating(
-                    sim.playerX,
-                    hitY - 56,
-                    `-${enemy.archetype.attackDamage}`,
-                    '#fb7185',
-                    1.22
+              } else if (e.state === 'telegraph') {
+                e.stateTimer -= dt;
+                pose = 'overhead_windup';
+                showCounter = true;
+                _v3.set(e.x + e.knockX, e.archetype.kind === 'boss' ? 3.2 : 2.5, e.z);
+                _v3.project(camera);
+                counterX = (_v3.x * 0.5 + 0.5) * w.width;
+                counterY = (-_v3.y * 0.5 + 0.5) * w.height;
+                if (e.stateTimer <= 0) {
+                  e.state = 'attack';
+                  e.stateTimer = e.attackStyle === 'leap_slam' ? 0.55 : 0.44;
+                  if (e.attackStyle === 'leap_slam') e.vy = 5.4;
+                  snapFighterStrike3D(
+                    e.fighter,
+                    'overhead_windup',
+                    e.attackStyle === 'spin_slash' ? 'spin_cut' : e.attackStyle === 'lunge' ? 'thrust' : 'overhead_chop'
                   );
-                  p.onPlayerDamaged(enemy.archetype.attackDamage);
                 }
-
-                if (enemy.stateTimer <= 0) {
-                  enemy.state = 'recover';
-                  enemy.stateTimer = 0.4;
-                }
-              } else if (enemy.state === 'recover') {
-                enemy.stateTimer -= dt;
-                enemy.x += (enemy.targetX - enemy.x) * Math.min(1, dt * 9);
-                if (enemy.stateTimer <= 0) {
-                  enemy.state = 'idle';
-                  enemy.attackTimer = enemy.archetype.attackInterval;
-                }
-              }
-
-              // Drive enemy Shadow Fight skeletal rig pose & weapon swing windup
-              let rig = sim.enemyRigs.get(enemy.uid);
-              if (!rig) {
-                rig = createRigState(enemy.x, groundY - 40, enemy.archetype.kind === 'boss' ? 9 : 6);
-                sim.enemyRigs.set(enemy.uid, rig);
-              }
-              const prevState = sim.enemyPrevStates.get(enemy.uid);
-              let enemyPose: FighterPoseId = 'idle';
-              if (enemy.state === 'approach') enemyPose = 'dash';
-              else if (enemy.state === 'telegraph') enemyPose = 'overhead_windup';
-              else if (enemy.state === 'attack') {
-                enemyPose =
-                  enemy.attackStyle === 'leap_slam'
-                    ? enemy.yOffset > 18
+              } else if (e.state === 'attack') {
+                e.stateTimer -= dt;
+                recTrail = true;
+                pose =
+                  e.attackStyle === 'leap_slam'
+                    ? e.y > 0.3
                       ? 'jump_slash'
                       : 'overhead_chop'
-                    : enemy.attackStyle === 'spin_slash'
+                    : e.attackStyle === 'spin_slash'
                       ? 'spin_cut'
-                      : enemy.attackStyle === 'wave'
+                      : e.attackStyle === 'wave'
                         ? 'slash_high'
                         : 'thrust';
-                if (prevState !== 'attack') {
-                  snapRigForStrike(rig, 'overhead_windup', enemyPose);
+                const strikeX = w.heroX + (e.archetype.kind === 'boss' ? 1.9 : 1.65);
+                e.x = THREE.MathUtils.damp(e.x, strikeX, 13, dt);
+
+                if (!e.hasHit && (Math.abs(e.x - strikeX) < 0.45 || e.stateTimer < 0.2)) {
+                  e.hasHit = true;
+                  if (w.scene) {
+                    w.effects.push(spawnEnemyWaveEffect3D(w.scene, w.heroX + 0.4, 1.35, 0, '#ef4444'));
+                  }
+                  if (w.hero) {
+                    w.hero.hurtFlash = 0.95;
+                    w.heroPose = 'hurt';
+                    w.heroPoseTimer = 0.28;
+                  }
+                  w.heroX = Math.max(-4.2, w.heroX - 0.65);
+                  w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.22);
+                  spawnSparks(w.heroX + 0.35, 1.35, 0, '#f43f5e', '#fb923c', 18);
+                  spawnPopup(w.heroX, 2.35, 0, `-${e.archetype.attackDamage}`, '#fb7185', 1.2);
+                  p.onPlayerDamaged(e.archetype.attackDamage);
                 }
-              } else if (enemy.state === 'hurt') enemyPose = 'hurt';
-              else if (enemy.state === 'recover') enemyPose = 'parry';
-              sim.enemyPrevStates.set(enemy.uid, enemy.state);
-              stepRig(rig, enemyPose, dt, enemy.state === 'attack' ? 24 : 11);
+                if (e.stateTimer <= 0) {
+                  e.state = 'recover';
+                  e.stateTimer = 0.42;
+                }
+              } else if (e.state === 'recover') {
+                e.stateTimer -= dt;
+                pose = 'parry';
+                const duelX = e.archetype.kind === 'boss' ? 1.55 : 1.25;
+                e.x = THREE.MathUtils.damp(e.x, duelX, 7, dt);
+                if (e.stateTimer <= 0) {
+                  e.state = 'idle';
+                  e.attackTimer = e.archetype.attackInterval;
+                }
+              }
+
+              e.fighter.root.position.set(e.x + e.knockX, e.y, e.z);
+              _colB.set(e.state === 'attack' || e.state === 'telegraph' ? '#ef4444' : e.archetype.accentColor);
+              updateFighter3D(e.fighter, dt, w.time, {
+                pose,
+                speed: e.state === 'attack' ? 24 : e.state === 'ko' ? 7 : 11,
+                recordTrail: recTrail,
+                trailColor: _colB,
+                airY: e.y,
+              });
             }
 
-            sim.vfxList = sim.vfxList.filter((v) => {
-              v.elapsed += dt;
-              return v.elapsed < v.duration;
-            });
+            setCounterPos((prev) =>
+              prev.visible === showCounter && Math.abs(prev.x - counterX) < 1 && Math.abs(prev.y - counterY) < 1
+                ? prev
+                : {x: counterX, y: counterY, visible: showCounter}
+            );
 
-            sim.enemyAttackVfx = sim.enemyAttackVfx.filter((v) => {
-              v.elapsed += dt;
-              return v.elapsed < v.duration;
-            });
-
-            sim.quickSlashes = sim.quickSlashes.filter((q) => {
-              q.life -= dt;
-              return q.life > 0;
-            });
-
-            sim.afterimages = sim.afterimages.filter((g) => {
-              g.alpha -= dt * 3.8;
-              return g.alpha > 0;
-            });
-
-            sim.particles = sim.particles.filter((pt) => {
-              pt.x += pt.vx * dt;
-              pt.y += pt.vy * dt;
-              pt.vy += pt.gravity * dt;
-              pt.rotation += pt.vRot * dt;
-              pt.life -= dt;
-              return pt.life > 0;
-            });
-
-            sim.floatingTexts = sim.floatingTexts.filter((ft) => {
-              ft.y += ft.vy * dt;
-              ft.vy *= Math.pow(0.25, dt);
-              ft.life -= dt;
-              return ft.life > 0;
-            });
-
-            for (const a of sim.ambient) {
-              a.x += a.vx * dt;
-              a.y += a.vy * dt;
-              if (a.x < -80) a.x = sim.width + 60;
-              if (a.x > sim.width + 80) a.x = -60;
-              if (a.y < -80) a.y = sim.height + 60;
-              if (a.y > sim.height + 80) a.y = -60;
+            // Update 3D move VFX arcs/bolts/novas
+            if (w.scene) {
+              w.effects = w.effects.filter((fx) => {
+                fx.elapsed += dt;
+                const t = Math.min(1, fx.elapsed / fx.duration);
+                const fade = 1 - t * t;
+                if (fx.kind === 'arc' || fx.kind === 'wave') {
+                  fx.group.scale.setScalar(fx.baseScale * (0.85 + t * 0.55));
+                  fx.group.rotation.z += dt * 4.5;
+                } else if (fx.kind === 'ring') {
+                  fx.group.scale.setScalar(fx.baseScale * (0.7 + t * 1.45));
+                  fx.group.rotation.y += dt * 7;
+                } else if (fx.kind === 'nova') {
+                  fx.group.scale.setScalar(fx.baseScale * (0.45 + t * 1.65));
+                } else if (fx.kind === 'rain') {
+                  fx.group.position.y -= dt * 6.5;
+                }
+                fx.group.traverse((obj) => {
+                  const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+                  if (m && 'opacity' in m) m.opacity = Math.max(0, fade * 0.92);
+                });
+                if (fx.elapsed >= fx.duration) {
+                  disposeSlashEffect3D(w.scene!, fx);
+                  return false;
+                }
+                return true;
+              });
             }
+
+            // Update instanced sparks
+            if (w.sparksMesh) {
+              w.sparks = w.sparks.filter((s) => {
+                s.life -= dt;
+                s.x += s.vx * dt;
+                s.y += s.vy * dt;
+                s.z += s.vz * dt;
+                s.vy -= 14 * dt;
+                return s.life > 0;
+              });
+              w.sparksMesh.count = w.sparks.length;
+              for (let i = 0; i < w.sparks.length; i++) {
+                const s = w.sparks[i];
+                const f = s.life / s.maxLife;
+                _dummy.position.set(s.x, Math.max(0.05, s.y), s.z);
+                _dummy.rotation.set(0, Math.atan2(-s.vz, s.vx), Math.atan2(s.vy, Math.hypot(s.vx, s.vz)));
+                _dummy.scale.set(s.scale * (0.6 + f * 1.6), s.scale * f, s.scale * f);
+                _dummy.updateMatrix();
+                w.sparksMesh.setMatrixAt(i, _dummy.matrix);
+                w.sparksMesh.setColorAt(i, s.color);
+              }
+              w.sparksMesh.instanceMatrix.needsUpdate = true;
+              if (w.sparksMesh.instanceColor) w.sparksMesh.instanceColor.needsUpdate = true;
+            }
+
+            // Update instanced weather particles
+            if (w.envSet) {
+              const wm = w.envSet.weatherMesh;
+              const wd = w.envSet.weatherData;
+              const weather = p.stage.weather;
+              for (let i = 0; i < wd.length; i++) {
+                const d = wd[i];
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.rot += dt * 1.8;
+                if (d.y < -0.5) d.y = 8.5;
+                if (d.y > 9.2) d.y = 0.2;
+                if (d.x < -14) d.x = 14;
+                if (d.x > 14) d.x = -14;
+                _dummy.position.set(d.x, d.y, d.z);
+                _dummy.rotation.set(weather === 'rain' ? 0 : d.rot, d.rot * 0.7, weather === 'rain' ? -0.18 : 0);
+                _dummy.scale.setScalar(d.scale);
+                _dummy.updateMatrix();
+                wm.setMatrixAt(i, _dummy.matrix);
+              }
+              wm.instanceMatrix.needsUpdate = true;
+
+              // Subtle flickering lantern lights
+              for (let i = 0; i < w.envSet.lanternLights.length; i++) {
+                w.envSet.lanternLights[i].intensity = 3.5 + Math.sin(w.time * 7.2 + i * 2.1) * 0.45;
+              }
+            }
+
+            // Update floating 3D->2D damage numbers
+            w.popups = w.popups.filter((pop) => {
+              pop.life -= dt;
+              pop.worldY += dt * 1.15;
+              _v3b.set(pop.worldX, pop.worldY, pop.worldZ).project(camera);
+              pop.x = (_v3b.x * 0.5 + 0.5) * w.width;
+              pop.y = (-_v3b.y * 0.5 + 0.5) * w.height;
+              return pop.life > 0;
+            });
+            updatePopupDOM();
+
+            // Dynamic Tekken camera tracking clash midpoint + zoom punch + shake
+            const focusX = activeDuelist ? (w.heroX + activeDuelist.x) * 0.5 : w.heroX + 1.0;
+            w.camTargetX = THREE.MathUtils.damp(w.camTargetX, THREE.MathUtils.clamp(focusX, -1.5, 2.2), 5, dt);
+            w.camZoomOffset = THREE.MathUtils.damp(w.camZoomOffset, 0, 4.5, dt);
+            w.shakeMag = Math.max(0, w.shakeMag - dt * 0.85);
+            const sx = w.shakeMag > 0.005 ? (Math.random() - 0.5) * w.shakeMag * 2 : 0;
+            const sy = w.shakeMag > 0.005 ? (Math.random() - 0.5) * w.shakeMag * 1.4 : 0;
+            camera.position.set(w.camTargetX + sx, 2.25 - w.camZoomOffset * 0.14 + sy, 9.0 - w.camZoomOffset);
+            camera.lookAt(w.camTargetX, 1.32, 0);
           }
         }
 
-        const shakeX = sim.shakeMag > 0.2 ? (Math.random() - 0.5) * sim.shakeMag * 2 : 0;
-        const shakeY = sim.shakeMag > 0.2 ? (Math.random() - 0.5) * sim.shakeMag * 1.4 : 0;
-
-        const enemyRecordTrailIds = new Set<number>();
-        for (const e of sim.enemies) {
-          if (e.state === 'attack') enemyRecordTrailIds.add(e.uid);
-        }
-
-        renderArena(ctx, {
-          width: sim.width,
-          height: sim.height,
-          time: sim.time,
-          dt: rawDt,
-          stage: p.stage,
-          bgImage: bgImageRef.current,
-          playerX: sim.playerX,
-          playerYOffset: sim.playerYOffset,
-          playerLean: sim.playerLean,
-          playerRotation: sim.playerRotation,
-          playerHurtFlash: sim.playerHurtFlash,
-          playerActiveColor: sim.playerActiveColor,
-          playerPose: sim.playerPose,
-          heroRig: sim.heroRig,
-          heroRecordTrail: sim.heroTrailTimer > 0,
-          enemies: sim.enemies,
-          enemyRigs: sim.enemyRigs,
-          enemyRecordTrailIds,
-          vfxList: sim.vfxList,
-          enemyAttackVfx: sim.enemyAttackVfx,
-          quickSlashes: sim.quickSlashes,
-          particles: sim.particles,
-          floatingTexts: sim.floatingTexts,
-          afterimages: sim.afterimages,
-          ambient: sim.ambient,
-          shakeX,
-          shakeY,
-          cameraZoom: sim.cameraZoom,
-          speedLines: sim.speedLines,
-          screenFlash: sim.screenFlash,
-          screenFlashColor: sim.screenFlashColor,
-          combo: p.combo,
-          reducedMotion: sim.reducedMotion,
-        });
-
-        rafId = requestAnimationFrame(tick);
+        renderer.render(scene, camera);
+        if (isSoftwareGl) afterDraw(tick);
+        else frameId = requestAnimationFrame(tick);
       };
 
-      rafId = requestAnimationFrame(tick);
+      frameId = requestAnimationFrame(tick);
+
       return () => {
-        cancelAnimationFrame(rafId);
+        disposed = true;
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
         window.removeEventListener('resize', handleResize);
+        clearEnemyUnits();
+        if (w.hero) {
+          scene.remove(w.hero.root);
+          scene.remove(w.hero.trailMesh);
+          disposeFighter3D(w.hero);
+          w.hero = null;
+        }
+        if (w.envSet) {
+          disposeArenaEnvironment(scene, w.envSet);
+          w.envSet = null;
+        }
+        for (const fx of w.effects) disposeSlashEffect3D(scene, fx);
+        w.effects = [];
+        sparkGeo.dispose();
+        sparkMat.dispose();
+        roomTex.dispose();
+        renderer.dispose();
+        if (renderer.domElement.parentNode === mount) {
+          mount.removeChild(renderer.domElement);
+        }
       };
+      // Mount Three.js scene exactly once
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const playerPct = Math.max(0, Math.min(100, (props.playerHp / props.playerMaxHp) * 100));
@@ -910,25 +1099,39 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
 
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#0a0d12]">
-        <canvas ref={canvasRef} className="block w-full h-full" />
+        {/* Isolated WebGL mount (zero React re-render teardown) */}
+        <div ref={mountRef} className="absolute inset-0" />
 
-        {/* Minimal in-arena vitals strip — zero extra buttons */}
+        {/* Projected floating damage/parry labels */}
+        <div ref={overlayRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
+
+        {/* Projected ! COUNTER telegraph alert */}
+        {counterPos.visible && props.showHud && (
+          <div
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-full px-2.5 py-0.5 rounded bg-[#0a0d12]/85 border border-[#f59e0b] text-[#fbbf24] font-bold text-xs tracking-wider shadow-lg"
+            style={{left: counterPos.x, top: counterPos.y}}
+          >
+            ! COUNTER
+          </div>
+        )}
+
+        {/* Minimal in-arena vitals strip — zero extra buttons, solid RGBA (no backdrop-filter over WebGL) */}
         {props.showHud && (
           <div className="pointer-events-none absolute top-0 left-0 right-0 pt-safe px-16 sm:px-20 flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1 w-[34%] max-w-[230px]">
-              <div className="flex items-baseline justify-between text-[11px] font-semibold tracking-wide text-[#f5f2eb]/90">
+              <div className="flex items-baseline justify-between text-[11px] font-semibold tracking-wide text-[#f5f2eb]/95">
                 <span>Swordsman</span>
                 <span className="font-mono-typing text-[#fbbf24]">
                   {props.zenMode ? 'ZEN' : `${props.playerHp}/${props.playerMaxHp}`}
                 </span>
               </div>
-              <div className="h-2 w-full bg-black/60 border border-[#b8925a]/35 overflow-hidden rounded-sm">
+              <div className="h-2 w-full bg-black/75 border border-[#b8925a]/45 overflow-hidden rounded-sm">
                 <div
                   className="h-full bg-gradient-to-r from-[#059669] to-[#4ade80] transition-transform duration-150 origin-left"
                   style={{transform: `scaleX(${props.zenMode ? 1 : playerPct / 100})`}}
                 />
               </div>
-              <div className="flex items-center gap-2 text-[10px] text-[#f5f2eb]/75 font-mono-typing">
+              <div className="flex items-center gap-2 text-[10px] text-[#f5f2eb]/80 font-mono-typing">
                 <span>{props.modeLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>Wave {props.wave}</span>
@@ -942,14 +1145,14 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                 <span className="font-display text-xl sm:text-2xl font-bold text-[#f59e0b] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
                   {props.combo}
                 </span>
-                <span className="text-[10px] uppercase tracking-[0.18em] text-[#f5f2eb]/80">
+                <span className="text-[10px] uppercase tracking-[0.18em] text-[#f5f2eb]/85">
                   Combo
                 </span>
               </div>
             )}
 
             <div className="flex flex-col gap-1 w-[34%] max-w-[250px] items-end">
-              <div className="flex items-baseline justify-between w-full text-[11px] font-semibold tracking-wide text-[#f5f2eb]/90 gap-2">
+              <div className="flex items-baseline justify-between w-full text-[11px] font-semibold tracking-wide text-[#f5f2eb]/95 gap-2">
                 <span className="font-mono-typing text-[#fb7185] shrink-0">
                   {props.enemyHp}/{props.enemyMaxHp}
                 </span>
@@ -957,7 +1160,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                   {props.enemyIsBoss ? `BOSS · ${props.enemyName}` : props.enemyName}
                 </span>
               </div>
-              <div className="h-2 w-full bg-black/60 border border-[#f43f5e]/40 overflow-hidden rounded-sm">
+              <div className="h-2 w-full bg-black/75 border border-[#f43f5e]/45 overflow-hidden rounded-sm">
                 <div
                   className={`h-full transition-transform duration-150 origin-right ${
                     props.enemyIsBoss
@@ -967,11 +1170,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                   style={{transform: `scaleX(${enemyPct / 100})`}}
                 />
               </div>
-              {props.enemyIsBoss && props.enemySubtitle && (
-                <div className="text-[10px] text-[#f5f2eb]/65 truncate max-w-full">
-                  {props.enemySubtitle}
-                </div>
-              )}
+              <div className="text-[10px] text-[#f5f2eb]/75 truncate max-w-full font-mono-typing">
+                {squadAliveCount > 1 ? `1 vs ${squadAliveCount}` : props.enemyIsBoss ? props.enemySubtitle : 'Final Duel'}
+              </div>
             </div>
           </div>
         )}
@@ -980,7 +1181,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         {props.achievementToast && (
           <div
             key={props.achievementToast.key}
-            className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 px-4 py-1.5 rounded-lg bg-[#0f141c]/90 border border-[#f59e0b]/70 shadow-xl text-center"
+            className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 px-4 py-1.5 rounded-lg bg-[#0f141c]/95 border border-[#f59e0b]/75 shadow-xl text-center"
           >
             <div className="text-[10px] uppercase tracking-[0.14em] text-[#f59e0b] font-semibold">
               Achievement Unlocked · {props.achievementToast.title}
