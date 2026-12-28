@@ -38,7 +38,11 @@ export type MovePattern =
   | 'mirror_clone'
   | 'spiral_lance'
   | 'ink_ring'
-  | 'eclipse_nova';
+  | 'eclipse_nova'
+  | 'dimension_cut'
+  | 'twin_dragon'
+  | 'chain_lightning'
+  | 'blade_rain';
 
 export type MoveMotion =
   | 'dash'

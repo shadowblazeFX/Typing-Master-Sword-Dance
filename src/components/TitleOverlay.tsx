@@ -25,7 +25,7 @@ export function TitleOverlay({selectedMode, onSelectMode, onStart}: TitleOverlay
           Typing Master: Sword Dance
         </h1>
         <p className="mt-2 text-xs sm:text-sm text-[#f5f2eb]/80 max-w-md">
-          108 sword moves · Soldiers &amp; boss monsters · 1 cm landscape letters
+          120 sword moves · 3,400+ live words · 1 cm landscape lines
         </p>
 
         {/* Compact Mode Selector */}

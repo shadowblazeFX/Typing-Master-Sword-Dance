@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.1.0` (PC-Game Painted Sprites + Monkeytype Full-Line + Live 3,400-Word Engine)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.0.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.apk`)
+- **Current Version**: `v1.1.0` (120 Moves + 22 VFX + PC-Game Sprites + Monkeytype Lines)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.1.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.1.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -56,7 +56,7 @@
 - `src/main.tsx` — React mount + service worker registration.
 - `src/App.tsx` — Game state machine (`TITLE | PLAYING | PAUSED | SUMMARY`), strictly 2 top-corner buttons, continuous Monkeytype stream & word-break move triggers.
 - `src/game/types.ts` — Shared TypeScript interfaces for modes, moves, enemies, arena state, particles, and persisted profile.
-- `src/game/moves.ts` — **108 distinct sword moves** across 6 styles (18 each) mapped to 18 VFX patterns and 8 motion types.
+- `src/game/moves.ts` — **120 distinct sword moves** across 6 styles (20 each) mapped to 22 VFX patterns with non-repeating shuffled deck.
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
 - `src/game/sprites.ts` — Chroma-key + despill + tight-trim PC-game sprite loader with white hit-flash & colored archetype tint caches.
 - `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
@@ -97,5 +97,9 @@
   - Replaced procedural stick/vector figures with 6 generated PC-game painted character sprites (`char_hero_ronin`, `char_soldier_ashigaru`, `char_soldier_spearman`, `char_boss_oni`, `char_boss_kitsune`, `char_boss_shogun`) keyed cleanly at runtime via `src/game/sprites.ts` (despill, tight floor trim, white hit-flash, colored archetype variants).
   - Upgraded `TypingDeck` to a Monkeytype-style multi-line scrolling paragraph viewer with vertical amber caret while preserving the `1cm` default letter height.
   - Added `src/game/wordBank.ts` (3,400 unique real English words) and `src/game/sentenceEngine.ts` (live internet quote/Wikipedia prefetch queue with seamless local fallback).
-  - Every keystroke slashes and every word break triggers one of the 108 named sword moves.
+  - Every keystroke slashes and every word break triggers one of the 120 named sword moves.
+- **2026-12-28 — v1.1.0 Combat Overhaul & APK Release**:
+  - Expanded sword catalog to **120 distinct moves** (`6 styles × 20`) with a non-repeating shuffled deck so every word feels fresh from the first strike.
+  - Upgraded canvas renderer to **22 cinematic VFX patterns** (added `dimension_cut`, `twin_dragon`, `chain_lightning`, `blade_rain`), tapered ink-brush crescents, impact star flares, speed lines, keystroke slash ribbons, and dynamic camera zoom punch.
+  - Updated APK workflow to dynamically name release APK artifacts by tag (`TypingMaster-SwordDance-v1.1.0.apk`).
 

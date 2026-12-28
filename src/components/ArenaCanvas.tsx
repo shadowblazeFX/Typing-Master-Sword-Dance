@@ -10,7 +10,7 @@ import {
   StageConfig,
   SwordMove,
 } from '../game/types';
-import {createAmbientPool, renderArena} from '../game/renderer';
+import {createAmbientPool, QuickSlashRibbon, renderArena} from '../game/renderer';
 import {preloadAllGameSprites} from '../game/sprites';
 
 export interface ArenaHandle {
@@ -72,10 +72,13 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       playerPose: string;
       motionTimer: number;
       shakeMag: number;
+      cameraZoom: number;
+      speedLines: number;
       screenFlash: number;
       screenFlashColor: string;
       enemies: ActiveEnemy[];
       vfxList: ActiveVfx[];
+      quickSlashes: QuickSlashRibbon[];
       particles: Particle[];
       floatingTexts: FloatingText[];
       afterimages: Afterimage[];
@@ -83,6 +86,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       nextUid: number;
       reducedMotion: boolean;
       afterimageTick: number;
+      slashToggle: number;
     }>({
       width: 960,
       height: 360,
@@ -103,10 +107,13 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       playerPose: 'idle',
       motionTimer: 0,
       shakeMag: 0,
+      cameraZoom: 1,
+      speedLines: 0,
       screenFlash: 0,
       screenFlashColor: '#f59e0b',
       enemies: [],
       vfxList: [],
+      quickSlashes: [],
       particles: [],
       floatingTexts: [],
       afterimages: [],
@@ -114,6 +121,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       nextUid: 1,
       reducedMotion: false,
       afterimageTick: 0,
+      slashToggle: 0,
     });
 
     // Preload background stage art + chroma-keyed PC-game character sprites
@@ -195,6 +203,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         const sim = simRef.current;
         sim.enemies = [];
         sim.vfxList = [];
+        sim.quickSlashes = [];
         sim.particles = [];
         sim.floatingTexts = [];
         sim.afterimages = [];
@@ -206,6 +215,8 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         sim.playerRotation = 0;
         sim.playerHurtFlash = 0;
         sim.shakeMag = 0;
+        sim.cameraZoom = 1;
+        sim.speedLines = 0;
         sim.screenFlash = 0;
       },
 
@@ -238,14 +249,29 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       triggerQuickSlash(color = '#f8fafc') {
         const sim = simRef.current;
         const enemy = sim.enemies.find((e) => e.state !== 'dead');
-        const groundY = sim.height * 0.84;
+        const groundY = sim.height * 0.87;
         sim.playerSwordAngle = sim.playerSwordAngle > 0 ? -1.1 : 0.95;
-        sim.playerTargetX = enemy ? Math.min(enemy.x - 95, sim.width * 0.54) : sim.playerHomeX + 75;
-        sim.playerLean = 0.24;
-        sim.motionTimer = 0.16;
+        sim.playerTargetX = enemy ? Math.min(enemy.x - 108, sim.width * 0.56) : sim.playerHomeX + 82;
+        sim.playerLean = 0.28;
+        sim.motionTimer = 0.17;
         sim.playerActiveColor = color;
+        sim.slashToggle = (sim.slashToggle + 1) % 3;
+
+        const targetX = enemy ? enemy.x - 10 : sim.width * 0.65;
+        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 96 : 68);
+        const angle =
+          sim.slashToggle === 0 ? -0.62 : sim.slashToggle === 1 ? 0.58 : -0.14;
+        sim.quickSlashes.push({
+          x: targetX + (Math.random() - 0.5) * 44,
+          y: targetY + (Math.random() - 0.5) * 40,
+          angle,
+          length: 120 + Math.random() * 55,
+          color,
+          life: 0.2,
+          maxLife: 0.2,
+        });
         if (enemy) {
-          spawnSparks(enemy.x - 20, groundY - 56, color, '#f59e0b', 5, 'spark');
+          spawnSparks(targetX, targetY, color, '#f59e0b', 6, 'spark');
         }
       },
 
@@ -261,6 +287,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         sim.motionTimer = move.duration;
         sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : move.shake);
         sim.hitstop = Math.max(sim.hitstop, sim.reducedMotion ? 0 : move.hitstop);
+        if (!sim.reducedMotion) {
+          sim.cameraZoom = Math.max(
+            sim.cameraZoom,
+            isFinisher || move.tier >= 5 ? 1.075 : move.tier >= 3 ? 1.038 : 1.018
+          );
+          if (move.motion === 'dash' || move.motion === 'blink' || isFinisher) {
+            sim.speedLines = isFinisher ? 1.0 : 0.65;
+          }
+        }
 
         // Motion choreography across all 8 styles
         switch (move.motion) {
@@ -478,6 +513,8 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             sim.playerHurtFlash = Math.max(0, sim.playerHurtFlash - dt * 3);
             sim.screenFlash = Math.max(0, sim.screenFlash - dt * 3.8);
             sim.shakeMag = Math.max(0, sim.shakeMag - dt * 28);
+            sim.cameraZoom = 1 + (sim.cameraZoom - 1) * Math.pow(0.015, dt);
+            sim.speedLines = Math.max(0, sim.speedLines - dt * 2.8);
 
             // Update enemies AI & attacks
             for (const enemy of sim.enemies) {
@@ -533,10 +570,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               }
             }
 
-            // Update VFX, particles, floating texts, afterimages
+            // Update VFX, quick slash ribbons, particles, floating texts, afterimages
             sim.vfxList = sim.vfxList.filter((v) => {
               v.elapsed += dt;
               return v.elapsed < v.duration;
+            });
+
+            sim.quickSlashes = sim.quickSlashes.filter((q) => {
+              q.life -= dt;
+              return q.life > 0;
             });
 
             sim.afterimages = sim.afterimages.filter((g) => {
@@ -591,12 +633,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           playerPose: sim.playerPose,
           enemies: sim.enemies,
           vfxList: sim.vfxList,
+          quickSlashes: sim.quickSlashes,
           particles: sim.particles,
           floatingTexts: sim.floatingTexts,
           afterimages: sim.afterimages,
           ambient: sim.ambient,
           shakeX,
           shakeY,
+          cameraZoom: sim.cameraZoom,
+          speedLines: sim.speedLines,
           screenFlash: sim.screenFlash,
           screenFlashColor: sim.screenFlashColor,
           combo: p.combo,

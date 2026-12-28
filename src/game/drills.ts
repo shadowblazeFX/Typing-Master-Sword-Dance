@@ -99,7 +99,7 @@ export const MODE_INFO: {id: GameMode; label: string; tagline: string}[] = [
   {id: 'train', label: 'Train', tagline: '3,400+ real words & weak keys'},
   {id: 'boss_rush', label: 'Boss Rush', tagline: 'Six bosses back-to-back'},
   {id: 'endless', label: 'Endless', tagline: 'Survive escalating waves'},
-  {id: 'zen', label: 'Zen Dance', tagline: 'Calm flow through 108 moves'},
+  {id: 'zen', label: 'Zen Dance', tagline: 'Calm flow through 120 moves'},
 ];
 
 export const TRAIN_MODES: {id: TrainSubMode; label: string}[] = [

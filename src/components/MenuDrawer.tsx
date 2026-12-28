@@ -84,7 +84,7 @@ export function MenuDrawer({
               Typing Master: Sword Dance
             </h2>
             <p className="text-xs text-[#f5f2eb]/60">
-              {SWORD_MOVES.length} Moves · 6 Modes · v1.0.0
+              {SWORD_MOVES.length} Moves · 6 Modes · v1.1.0
             </p>
           </div>
           <button
@@ -101,7 +101,7 @@ export function MenuDrawer({
         <div className="grid grid-cols-4 border-b border-white/10 bg-[#0a0d12]/60">
           {[
             {id: 'modes' as DrawerTab, label: 'Modes', Icon: Swords},
-            {id: 'moves' as DrawerTab, label: '108 Moves', Icon: BookOpen},
+            {id: 'moves' as DrawerTab, label: `${SWORD_MOVES.length} Moves`, Icon: BookOpen},
             {id: 'settings' as DrawerTab, label: 'Setup', Icon: Layers},
             {id: 'stats' as DrawerTab, label: 'Stats', Icon: Trophy},
           ].map(({id, label, Icon}) => (
