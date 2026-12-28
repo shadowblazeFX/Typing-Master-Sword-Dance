@@ -54,7 +54,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           mkdir -p ../release
           APK_TAG="${{ github.ref_name }}"
-          APK_TAG="${APK_TAG:-v1.4.0}"
+          APK_TAG="${APK_TAG:-v1.5.0}"
           cp app/build/outputs/apk/debug/app-debug.apk "../release/TypingMaster-SwordDance-${APK_TAG}.apk"
           ls -lh ../release/
 
@@ -71,10 +71,11 @@ jobs:
           name: "Typing Master: Sword Dance ${{ github.ref_name }}"
           body: |
             Automated Android APK build for **Typing Master: Sword Dance** (${{ github.ref_name }}).
-            - **Real 3D PBR Armored Fighters** (Three.js WebGL): sculpted samurai armor, helmets, horned bosses, Kitsune tails, flowing capes, and gleaming metallic weapons with live 3D blade-ribbon trails
-            - **1-vs-Many Journey Combat**: face squads of 3 soldiers or towering bosses flanked by royal guards as you advance past glowing Torii gates and stone lanterns
-            - **120 distinct sword moves** across 6 styles with AoE cleave, parry counter-strikes, Flawless Specials, Rare Mythic Arts, and 9 Achievements
-            - Single-line 2× tall horizontal scrolling typing bar (`1 cm` default height) + **3,400+ real English words** & live internet sentences
+            - **Shadow Knight Dark-Fantasy 3D Fighters**: forged lamellar armor textures, blazing eye & chest rune cores, glowing weapon energy aura sheath, 5-segment tattered cape, additive tip bloom halos, and rotating demonic boss halos
+            - **Atmospheric 3D Moonlit Journey Arena**: massive glowing Moon/Blood Moon with volumetric god-ray light shafts, glowing Torii gates, bloom-lit stone lanterns, etched arena rune ring, and instanced weather
+            - **1-vs-Many Horde Combat**: carve through squads of 4 shadow warriors or towering bosses flanked by royal guards with AoE cleave, parry counters, and escalating combo blade aura
+            - **120 distinct sword moves** + Flawless Specials + Rare Mythic Arts + 9 Achievements
+            - Single-line 2× tall typing bar (`1 cm` default height) + **3,400+ real English words** & live internet sentences
             - Strictly 2 top-corner buttons (Menu & Pause) for clean landscape phone play
           files: release/*.apk
           generate_release_notes: true

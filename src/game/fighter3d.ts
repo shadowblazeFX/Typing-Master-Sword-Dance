@@ -232,6 +232,9 @@ export interface Fighter3D {
   baseEmissiveColors: number[];
   baseEmissiveInts: number[];
   bladeGlowMat: THREE.MeshStandardMaterial;
+  bladeAuraMat: THREE.MeshBasicMaterial | null;
+  bladeGlowSprite: THREE.Sprite | null;
+  bossHalo: THREE.Group | null;
   // Trail state
   trailMesh: THREE.Mesh;
   trailGeo: THREE.BufferGeometry;
@@ -306,6 +309,53 @@ function getContactShadowTexture(): THREE.CanvasTexture {
   return sharedShadowTex;
 }
 
+let sharedGlowTex: THREE.CanvasTexture | null = null;
+export function getSoftGlowTexture(): THREE.CanvasTexture {
+  if (sharedGlowTex) return sharedGlowTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.22, 'rgba(255, 255, 255, 0.7)');
+  g.addColorStop(0.55, 'rgba(255, 255, 255, 0.2)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  sharedGlowTex = new THREE.CanvasTexture(c);
+  sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedGlowTex;
+}
+
+let sharedArmorTex: THREE.CanvasTexture | null = null;
+function getArmorGrainTexture(): THREE.CanvasTexture {
+  if (sharedArmorTex) return sharedArmorTex;
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c8cfd8';
+  ctx.fillRect(0, 0, size, size);
+  // Subtle horizontal samurai lamellar armor bands + forged steel brush grain
+  for (let y = 0; y < size; y += 24) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, y, size, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(0, y + 3, size, 2);
+  }
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(Math.random() * size, Math.random() * size, 12 + Math.random() * 18, 1.5);
+  }
+  sharedArmorTex = new THREE.CanvasTexture(c);
+  sharedArmorTex.colorSpace = THREE.SRGBColorSpace;
+  sharedArmorTex.wrapS = THREE.RepeatWrapping;
+  sharedArmorTex.wrapT = THREE.RepeatWrapping;
+  return sharedArmorTex;
+}
+
 export function buildFighter3D(opts: {
   isHero: boolean;
   enemy?: EnemyArchetype;
@@ -313,21 +363,25 @@ export function buildFighter3D(opts: {
 }): Fighter3D {
   const {isHero, enemy, facingDir} = opts;
   const isBoss = enemy?.kind === 'boss';
-  const baseScale = isHero ? 1.0 : isBoss ? Math.min(1.42, (enemy?.scale ?? 1.45) * 0.9) : (enemy?.scale ?? 1.0) * 0.96;
+  const baseScale = isHero ? 1.04 : isBoss ? Math.min(1.48, (enemy?.scale ?? 1.45) * 0.94) : (enemy?.scale ?? 1.0) * 0.96;
 
-  // Color & PBR material palette (varied roughness/metalness for true Tekken-grade armor read)
-  const armorHex = isHero ? 0x1b2434 : new THREE.Color(enemy?.primaryColor ?? '#334155').getHex();
-  const accentHex = isHero ? 0xc82333 : new THREE.Color(enemy?.accentColor ?? '#f59e0b').getHex();
-  const trimHex = isHero ? 0xd9a441 : isBoss ? 0xeab308 : 0x94a3b8;
-  const underHex = isHero ? 0x0e131b : 0x14161c;
-  const skinHex = isHero ? 0x262930 : isBoss ? 0x2a181c : 0x2b2d34;
-  const eyeHex = isHero ? 0xfbbf24 : isBoss ? 0xff4d6d : accentHex;
-  const bladeColorHex = isHero ? 0xe5ecf4 : isBoss ? 0xdbeafe : 0xcbd5e1;
+  // High-contrast Shadow Knight dark-fantasy palette: obsidian forged armor + blazing neon/gold emissives
+  const armorHex = isHero ? 0x101724 : new THREE.Color(enemy?.primaryColor ?? '#283244').getHex();
+  const accentHex = isHero ? 0xf59e0b : new THREE.Color(enemy?.accentColor ?? '#ef4444').getHex();
+  const trimHex = isHero ? 0xf5b942 : isBoss ? 0xfbbf24 : 0x94a3b8;
+  const underHex = isHero ? 0x070a10 : 0x0b0d12;
+  const skinHex = isHero ? 0x131720 : isBoss ? 0x221216 : 0x1f222a;
+  const eyeHex = isHero ? 0x38bdf8 : isBoss ? 0xff3b5c : accentHex;
+  const bladeColorHex = isHero ? 0xf1f5f9 : isBoss ? 0xe0f2fe : 0xcbd5e1;
 
+  const armorTex = getArmorGrainTexture();
   const armorMat = new THREE.MeshStandardMaterial({
     color: armorHex,
-    roughness: isHero ? 0.34 : 0.42,
-    metalness: 0.72,
+    map: armorTex,
+    roughness: isHero ? 0.28 : 0.36,
+    metalness: 0.82,
+    emissive: isHero ? 0x0ea5e9 : isBoss ? accentHex : 0x000000,
+    emissiveIntensity: isHero ? 0.08 : isBoss ? 0.14 : 0,
   });
   const underMat = new THREE.MeshStandardMaterial({
     color: underHex,
@@ -500,31 +554,62 @@ export function buildFighter3D(opts: {
   chestMesh.receiveShadow = true;
   torso.add(chestMesh);
 
-  // Layered chest rib plates & golden mon crest
+  // Layered chest rib plates & glowing Shadow Knight rune core!
   for (let r = 0; r < 3; r++) {
     const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.34 - r * 0.025), r === 1 ? trimMat : armorMat);
     plate.position.set(0.175, 0.42 - r * 0.11, 0);
     plate.castShadow = true;
     torso.add(plate);
   }
-  const chestCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), trimMat);
-  chestCrest.scale.set(0.45, 1.15, 1.15);
-  chestCrest.position.set(0.21, 0.38, 0);
+  const chestCrest = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.072, 0),
+    isHero || isBoss ? eyeMat : trimMat
+  );
+  chestCrest.scale.set(0.45, 1.2, 1.15);
+  chestCrest.position.set(0.215, 0.38, 0);
   torso.add(chestCrest);
+
+  // Floating demonic spirit halo behind Boss shoulders!
+  let bossHalo: THREE.Group | null = null;
+  if (isBoss) {
+    bossHalo = new THREE.Group();
+    bossHalo.position.set(-0.28, 0.56, 0);
+    bossHalo.rotation.y = Math.PI * 0.5;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.028, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    bossHalo.add(ring);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.068, 0), eyeMat);
+      orb.position.set(Math.cos(a) * 0.68, Math.sin(a) * 0.68, 0);
+      bossHalo.add(orb);
+    }
+    torso.add(bossHalo);
+  }
 
   // Collar gorget (nodowa)
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.19, 0.11, 10), trimMat);
   collar.position.set(0, 0.56, 0);
   torso.add(collar);
 
-  // Flowing multi-segment scarf / royal cape behind shoulders
+  // Dramatic 5-segment tattered Shadow Knight scarf / royal boss cape
   const scarfSegments: THREE.Mesh[] = [];
-  const segCount = isBoss ? 4 : 3;
+  const segCount = isHero || isBoss ? 5 : 3;
   for (let i = 0; i < segCount; i++) {
-    const segW = isBoss ? 0.48 + i * 0.08 : 0.16 - i * 0.02;
-    const segL = isBoss ? 0.36 : 0.28;
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(segL, 0.032, segW), i === 0 ? trimMat : clothMat);
-    seg.position.set(-0.2 - i * (segL * 0.85), 0.5 - i * 0.09, 0);
+    const segW = isBoss ? 0.54 + i * 0.08 : isHero ? 0.24 - i * 0.022 : 0.16 - i * 0.02;
+    const segL = isBoss ? 0.38 : isHero ? 0.34 : 0.26;
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(segL, 0.028, segW),
+      i === 0 ? trimMat : clothMat
+    );
+    seg.position.set(-0.22 - i * (segL * 0.82), 0.5 - i * 0.08, 0);
     seg.rotation.z = 0.28 + i * 0.14;
     seg.castShadow = true;
     torso.add(seg);
@@ -557,13 +642,13 @@ export function buildFighter3D(opts: {
   }
 
   if (isHero) {
-    // Iconic woven conical Ronin Kasa hat via LatheGeometry
+    // Iconic Shadow Knight conical Ronin Kasa hat + subtle blazing headband crest!
     const hatPts = [
-      new THREE.Vector2(0.001, 0.22),
-      new THREE.Vector2(0.14, 0.16),
-      new THREE.Vector2(0.32, 0.05),
-      new THREE.Vector2(0.45, -0.02),
-      new THREE.Vector2(0.44, -0.045),
+      new THREE.Vector2(0.001, 0.24),
+      new THREE.Vector2(0.14, 0.17),
+      new THREE.Vector2(0.34, 0.055),
+      new THREE.Vector2(0.49, -0.02),
+      new THREE.Vector2(0.48, -0.048),
       new THREE.Vector2(0.14, 0.11),
       new THREE.Vector2(0.001, 0.14),
     ];
@@ -571,19 +656,35 @@ export function buildFighter3D(opts: {
     const kasa = new THREE.Mesh(
       kasaGeo,
       new THREE.MeshStandardMaterial({
-        color: 0x2a2118,
-        roughness: 0.72,
-        metalness: 0.18,
+        color: 0x16141a,
+        map: armorTex,
+        roughness: 0.62,
+        metalness: 0.35,
       })
     );
     kasa.position.y = 0.22;
     kasa.castShadow = true;
     head.add(kasa);
 
-    const kasaRim = new THREE.Mesh(new THREE.TorusGeometry(0.445, 0.015, 8, 24), trimMat);
+    const kasaRim = new THREE.Mesh(new THREE.TorusGeometry(0.485, 0.017, 8, 24), trimMat);
     kasaRim.rotation.x = Math.PI * 0.5;
     kasaRim.position.y = 0.19;
     head.add(kasaRim);
+
+    // Soft additive bloom halo around glowing Shadow Knight eyes
+    const eyeGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: getSoftGlowTexture(),
+        color: eyeHex,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    );
+    eyeGlow.scale.set(0.55, 0.28, 1);
+    eyeGlow.position.set(0.18, 0.155, 0);
+    head.add(eyeGlow);
   } else if (enemy?.id === 'crimson_kitsune') {
     // Glowing sculpted fox ears
     for (const side of [-1, 1]) {
@@ -805,6 +906,37 @@ export function buildFighter3D(opts: {
   weaponPivot.add(bladeBase);
   weaponPivot.add(bladeTip);
 
+  // Shadow Knight blazing emissive energy sheath + additive tip glow sprite!
+  let bladeAuraMat: THREE.MeshBasicMaterial | null = null;
+  let bladeGlowSprite: THREE.Sprite | null = null;
+  if (isHero || isBoss) {
+    bladeAuraMat = new THREE.MeshBasicMaterial({
+      color: isHero ? 0x38bdf8 : accentHex,
+      transparent: true,
+      opacity: isHero ? 0.34 : 0.4,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const auraGeo = new THREE.CylinderGeometry(0.032, 0.068, bladeLength * 0.96, 8);
+    const auraMesh = new THREE.Mesh(auraGeo, bladeAuraMat);
+    auraMesh.position.y = bladeLength * 0.54 + 0.06;
+    weaponPivot.add(auraMesh);
+
+    bladeGlowSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: getSoftGlowTexture(),
+        color: isHero ? 0x38bdf8 : accentHex,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: isHero ? 0.55 : 0.65,
+        depthWrite: false,
+      })
+    );
+    bladeGlowSprite.scale.set(0.95, 0.95, 1);
+    bladeGlowSprite.position.set(0, bladeLength * 0.78, 0);
+    weaponPivot.add(bladeGlowSprite);
+  }
+
   // Live 3D swept blade-ribbon trail mesh in world space (added directly to scene!)
   const trailPositions = new Float32Array(TRAIL_SEGMENTS * 2 * 3);
   const trailColors = new Float32Array(TRAIL_SEGMENTS * 2 * 3);
@@ -855,6 +987,9 @@ export function buildFighter3D(opts: {
     baseEmissiveColors,
     baseEmissiveInts,
     bladeGlowMat: steelMat,
+    bladeAuraMat,
+    bladeGlowSprite,
+    bossHalo,
     trailMesh,
     trailGeo,
     trailMat,
@@ -928,6 +1063,24 @@ export function updateFighter3D(
   // Kitsune animated waving spirit tails
   for (let i = 0; i < f.kitsuneTails.length; i++) {
     f.kitsuneTails[i].rotation.x = (i - 2) * 0.24 + Math.sin(time * 3.8 + i * 0.85) * 0.14;
+  }
+
+  // Rotate floating demonic spirit halo behind Bosses
+  if (f.bossHalo) {
+    f.bossHalo.rotation.z = time * 0.85;
+  }
+
+  // Pulse Shadow Knight weapon energy aura to match active slash color
+  if (f.bladeAuraMat) {
+    f.bladeAuraMat.color.copy(opts.trailColor);
+    f.bladeAuraMat.opacity = (opts.recordTrail ? 0.62 : 0.24) + Math.sin(time * 7.5) * 0.08;
+  }
+  if (f.bladeGlowSprite) {
+    const sm = f.bladeGlowSprite.material as THREE.SpriteMaterial;
+    sm.color.copy(opts.trailColor);
+    sm.opacity = opts.recordTrail ? 0.85 : 0.42;
+    const gs = opts.recordTrail ? 1.35 : 0.82;
+    f.bladeGlowSprite.scale.set(gs, gs, 1);
   }
 
   // Shadow stays firmly on ground plane Y = 0.018 regardless of jump height

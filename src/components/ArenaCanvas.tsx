@@ -383,22 +383,25 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         w.leaderArchetype = archetype;
         w.waveCleared = false;
 
-        // True 1-vs-Many Journey Wave!
-        // Normal wave: Frontline enemy + 2 flanking soldiers stepping in from down the road
+        // True Shadow Knight 1-vs-Many Horde Wave!
+        // Normal wave: Frontline duelist + 3 shadow warriors marching across the moonlit bridge
         // Boss wave: Towering Boss flanked by 2 Royal Guards
         const mainHp = Math.round(archetype.maxHp * hpMultiplier);
         if (archetype.kind === 'boss') {
           const guardArch = SOLDIER_ARCHETYPES[Math.floor(Math.random() * 3)];
-          const guardHp = Math.round(guardArch.maxHp * 0.55 * hpMultiplier);
+          const guardHp = Math.round(guardArch.maxHp * 0.52 * hpMultiplier);
           addEnemyUnit(guardArch, guardHp, 5.2, -0.85, false, 'approach');
           addEnemyUnit(archetype, mainHp, 7.4, 0.0, true, 'queue');
           addEnemyUnit(guardArch, guardHp, 9.2, 0.9, false, 'queue');
         } else {
-          const wingA = SOLDIER_ARCHETYPES[(SOLDIER_ARCHETYPES.indexOf(archetype) + 1) % SOLDIER_ARCHETYPES.length];
-          const wingB = SOLDIER_ARCHETYPES[(SOLDIER_ARCHETYPES.indexOf(archetype) + 2) % SOLDIER_ARCHETYPES.length];
-          addEnemyUnit(archetype, mainHp, 5.2, 0.0, true, 'approach');
-          addEnemyUnit(wingA, Math.round(mainHp * 0.65), 7.6, -1.05, false, 'queue');
-          addEnemyUnit(wingB, Math.round(mainHp * 0.65), 9.4, 0.95, false, 'queue');
+          const idxBase = Math.max(0, SOLDIER_ARCHETYPES.indexOf(archetype));
+          const wingA = SOLDIER_ARCHETYPES[(idxBase + 1) % SOLDIER_ARCHETYPES.length];
+          const wingB = SOLDIER_ARCHETYPES[(idxBase + 2) % SOLDIER_ARCHETYPES.length];
+          const wingC = SOLDIER_ARCHETYPES[(idxBase + 3) % SOLDIER_ARCHETYPES.length];
+          addEnemyUnit(archetype, mainHp, 5.1, 0.0, true, 'approach');
+          addEnemyUnit(wingA, Math.round(mainHp * 0.6), 7.2, -1.05, false, 'queue');
+          addEnemyUnit(wingB, Math.round(mainHp * 0.6), 8.9, 0.95, false, 'queue');
+          addEnemyUnit(wingC, Math.round(mainHp * 0.55), 10.6, -0.35, false, 'queue');
         }
 
         // Scroll journey bridge forward slightly on each new wave
@@ -409,8 +412,10 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       triggerQuickSlash(color = '#fde68a') {
         const w = worldRef.current;
         const target = w.enemies.find((e) => e.state !== 'ko');
-        w.activeColor = color;
-        w.heroTrailColor.set(color);
+        const c = propsRef.current.combo;
+        const auraHex = c >= 28 ? '#f43f5e' : c >= 18 ? '#f59e0b' : c >= 10 ? '#38bdf8' : color;
+        w.activeColor = auraHex;
+        w.heroTrailColor.set(auraHex);
 
         let idx = Math.floor(Math.random() * SLASH_COMBOS.length);
         if (idx === w.lastSlashIdx) idx = (idx + 1) % SLASH_COMBOS.length;

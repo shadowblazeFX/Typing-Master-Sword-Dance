@@ -85,7 +85,7 @@ export function MenuDrawer({
               Typing Master: Sword Dance
             </h2>
             <p className="text-xs text-[#f5f2eb]/60">
-              {SWORD_MOVES.length} Moves · {ACHIEVEMENTS.length} Achievements · v1.4.0
+              {SWORD_MOVES.length} Moves · {ACHIEVEMENTS.length} Achievements · v1.5.0
             </p>
           </div>
           <button

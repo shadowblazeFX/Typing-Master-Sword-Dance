@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {getSoftGlowTexture} from './fighter3d';
 import {StageConfig, SwordMove} from './types';
 
 export interface ArenaTheme3D {
@@ -271,6 +272,68 @@ export function buildArenaEnvironment(
     backdropMat.needsUpdate = true;
   });
 
+  // Shadow Knight signature massive glowing Moon / Blood Moon / Storm Moon with volumetric halo!
+  const moonColor =
+    stage.id === 'citadel'
+      ? 0xff5a36
+      : stage.id === 'storm'
+        ? 0x7dd3fc
+        : stage.id === 'sakura'
+          ? 0xfecdd3
+          : 0xfef3c7;
+  const moonDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(3.4, 32),
+    new THREE.MeshBasicMaterial({color: moonColor, fog: false})
+  );
+  moonDisc.position.set(1.5, 5.4, -15.4);
+  group.add(moonDisc);
+
+  const moonHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getSoftGlowTexture(),
+      color: moonColor,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  moonHalo.scale.set(18, 18, 1);
+  moonHalo.position.set(1.5, 5.4, -15.5);
+  group.add(moonHalo);
+
+  // Diagonal volumetric moonbeam god-ray shafts sweeping across the duel zone
+  const rayMat = new THREE.MeshBasicMaterial({
+    color: moonColor,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0.048,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 3; i++) {
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 16), rayMat);
+    ray.position.set(-4.5 + i * 4.8, 5.6, -2.5);
+    ray.rotation.z = -0.34;
+    group.add(ray);
+  }
+
+  // Etched glowing combat rune ring in the stone courtyard center
+  const runeRing = new THREE.Mesh(
+    new THREE.RingGeometry(2.65, 2.8, 48),
+    new THREE.MeshBasicMaterial({
+      color: theme.rimColor,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    })
+  );
+  runeRing.rotation.x = -Math.PI * 0.5;
+  runeRing.position.set(0.2, 0.025, 0);
+  group.add(runeRing);
+
   // Flanking stone bridge curbs
   const curbMat = new THREE.MeshStandardMaterial({color: 0x2b3038, roughness: 0.85, metalness: 0.08});
   for (const zPos of [-4.2, 2.8]) {
@@ -325,7 +388,20 @@ export function buildArenaEnvironment(
     const roof = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.36, 4), stoneMat);
     roof.position.y = 2.24;
     roof.rotation.y = Math.PI * 0.25;
-    lantern.add(base, post, box, roof);
+    // Soft bloom flame halo on each stone lantern
+    const lGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: getSoftGlowTexture(),
+        color: theme.lanternColor,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      })
+    );
+    lGlow.scale.set(2.4, 2.4, 1);
+    lGlow.position.y = 1.9;
+    lantern.add(base, post, box, roof, lGlow);
     group.add(lantern);
     scrollObjects.push(lantern);
 

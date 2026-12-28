@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.4.0` (Three.js 3D PBR Armored Fighters + 1-vs-Many Journey Combat + APK Release)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.4.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.4.0.apk`)
+- **Current Version**: `v1.5.0` (Shadow Knight Dark-Fantasy 3D Edition + Moonlit God-Rays + 1-vs-4 Horde + APK Release)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.5.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.5.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -121,4 +121,8 @@
   - Built **outdoor 3D Journey Arena** (`src/game/arena3d.ts`) with procedural stone bridge textures, sky dome shader, vermilion Torii gates, glowing Tōrō lanterns, instanced weather particles, and 3D slash/lightning/nova VFX.
   - Upgraded wave combat to **true 1-vs-Many Journey** squads (3 enemies or Boss + 2 Royal Guards pacing in 3D depth), AoE cleave damage, dramatic KO knockouts, scrolling courtyard progression, and Tekken-style tracking camera.
   - Removed obsolete 2D files (`fighterRig.ts`, `renderer.ts`) and stripped `backdrop-blur` over WebGL for silky mobile APK performance; tagged & released `v1.4.0` APK.
+- **2026-12-28 — v1.5.0 Shadow Knight Dark-Fantasy Edition & APK Release**:
+  - Upgraded 3D fighters to iconic **Shadow Knight** aesthetics: forged lamellar armor grain texture, glowing eye & chest rune cores, 5-segment tattered cape, weapon energy aura sheath, additive blade-tip bloom sprites, and rotating demonic spirit halos behind bosses.
+  - Added **massive glowing Moon/Blood Moon** with volumetric halo, **diagonal god-ray light shafts**, lantern bloom sprites, and glowing courtyard rune ring in `src/game/arena3d.ts`.
+  - Expanded normal waves to **1-vs-4 shadow warrior hordes** with escalating combo blade-aura colors (`gold -> cyan -> amber -> crimson`); tagged & released `v1.5.0` APK.
 
