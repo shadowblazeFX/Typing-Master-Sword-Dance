@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.5.0` (Shadow Knight Dark-Fantasy 3D Edition + Moonlit God-Rays + 1-vs-4 Horde + APK Release)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.5.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.5.0.apk`)
+- **Current Version**: `v1.6.0` (True Shadow Knight Play Store Silhouette & Gothic Parallax Edition + APK Release)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.6.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.6.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -59,8 +59,8 @@
 - `src/game/moves.ts` — **120 distinct sword moves** (including Rare Mythic Arts) across 6 styles with 22 VFX patterns & shuffled deck.
 - `src/game/achievements.ts` — 9 persistent achievements (Untouchable, Flawless Slayer boss clear, Campaign Ghost, Steel Precision, Parry Legend, etc.).
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
-- `src/game/fighter3d.ts` — **Three.js 3D PBR Armored Fighter builder**: sculpted multi-part samurai/boss characters (lacquered cuirass, *sode* pauldrons, *kote* gauntlets, *kusazuri* tassets, *suneate* greaves, *kasa*/horned *kabuto*/Shogun crescent/Kitsune ears & 5 spirit tails, flowing cape segments, forged curved katana/odachi/spear/kanabo/hammer/fan/shield, contact shadows, 15 articulated martial-arts poses with real 3D torso twist, and additive world-space 3D blade-ribbon trails).
-- `src/game/arena3d.ts` — **Three.js 3D Outdoor Journey Arena**: procedural PBR stone courtyard textures (`SRGBColorSpace` + `roughnessMap` + `maxAnisotropy`), sky dome gradient shader, fog, vermilion Torii gates, glowing Tōrō stone lanterns, scrolling bamboo/sakura pillars, GPU-instanced weather particles, and 3D move VFX effects.
+- `src/game/fighter3d.ts` — **Three.js Shadow Knight Obsidian Silhouette Fighters**: pitch-black armor with custom GLSL Fresnel rim-glow shells, blazing slit eyes + lens flares, angular spiked pauldrons, pointed winged knight helm, 7-segment crimson streaming scarf, oversized neon-edged greatsword/demon weapons, towering horned demonic bosses with arcane sigil halos, 15 dynamic poses, and wide 3D blade-ribbon trails.
+- `src/game/arena3d.ts` — **Three.js Harmonia Gothic Dark-Fantasy Parallax Arena**: 3-stop luminous backlit mist sky dome, massive Moon/Blood Eclipse, jagged castle skyline, ruined pointed gothic cathedral arches, gnarled dead trees, tilted gravestones & soul braziers, drifting ground mist bands, wet obsidian stone floor, instanced weather, and custom tapered crescent sword-wave VFX + shattering ground shards.
 - `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
 - `src/game/sentenceEngine.ts` — Live internet sentence prefetch queue (`dummyjson.com/quotes/random` + Wikipedia random summary) with seamless 3,400-word offline fallback.
 - `src/game/drills.ts` — Multi-word line generators & finger guide for Learn (5 lessons), Train (4 drills), Campaign, Boss Rush, Endless, and Zen Dance.
@@ -125,4 +125,8 @@
   - Upgraded 3D fighters to iconic **Shadow Knight** aesthetics: forged lamellar armor grain texture, glowing eye & chest rune cores, 5-segment tattered cape, weapon energy aura sheath, additive blade-tip bloom sprites, and rotating demonic spirit halos behind bosses.
   - Added **massive glowing Moon/Blood Moon** with volumetric halo, **diagonal god-ray light shafts**, lantern bloom sprites, and glowing courtyard rune ring in `src/game/arena3d.ts`.
   - Expanded normal waves to **1-vs-4 shadow warrior hordes** with escalating combo blade-aura colors (`gold -> cyan -> amber -> crimson`); tagged & released `v1.5.0` APK.
+- **2026-12-28 — v1.6.0 True Shadow Knight Play Store Silhouette & Gothic Parallax Overhaul**:
+  - Re-engineered `src/game/fighter3d.ts` after checking Play Store *Shadow Knight* art direction: pitch-black obsidian silhouettes with custom GLSL Fresnel rim-glow halos, sharp blazing cyan/crimson slit eyes, angular spiked pauldrons, pointed winged dark-knight helm (removed straw hat), 7-segment billowing crimson scarf, oversized glowing-edge greatsword, and towering horned demonic bosses (`1.66x` scale) with wing spines and arcane sigil halos.
+  - Replaced Torii/dojo staging in `src/game/arena3d.ts` with Harmonia dark-fantasy gothic parallax: 3-stop luminous backlit mist horizon (cyan-teal, blood crimson, cobalt-violet, amethyst), massive glowing Moon/Eclipse, jagged distant castle spires, ruined gothic cathedral arches, gnarled dead trees, tilted gravestones/braziers, drifting ground mist bands, and wet obsidian flagstone floor.
+  - Upgraded VFX to custom tapered **crescent sword-wave** geometry, obsidian ground-shatter spikes, blazing center hit flares, and translucent **dash ghost afterimages** (`kind: 'ghost'`); lowered `RoomEnvironment` reflection intensity (`0.24`) so silhouettes remain razor-crisp; tagged & released `v1.6.0` APK.
 

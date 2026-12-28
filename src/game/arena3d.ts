@@ -6,7 +6,9 @@ export interface ArenaTheme3D {
   fogColor: number;
   fogDensity: number;
   skyTop: number;
+  skyMid: number;
   skyHorizon: number;
+  moonColor: number;
   keyColor: number;
   keyInt: number;
   hemiSky: number;
@@ -17,87 +19,102 @@ export interface ArenaTheme3D {
   lanternColor: number;
   stoneTint: string;
   weatherColor: number;
-  pillarColor: number;
-  toriiColor: number;
+  silhouetteFar: number;
+  silhouetteMid: number;
+  mistColor: number;
 }
 
+// Authentic Shadow Knight (Fansipan) Play Store chapter palettes:
+// Deep midnight zenith -> LUMINOUS backlit mist horizon so obsidian silhouettes POP with razor clarity!
 export function getArenaTheme3D(stage: StageConfig): ArenaTheme3D {
   switch (stage.id) {
-    case 'citadel':
+    case 'citadel': // Infernal Ruined Citadel — Blood Eclipse & Molten Ash
       return {
-        fogColor: 0x261010,
-        fogDensity: 0.028,
-        skyTop: 0x1a080a,
-        skyHorizon: 0x5c1d18,
+        fogColor: 0x3b0f12,
+        fogDensity: 0.025,
+        skyTop: 0x0b0308,
+        skyMid: 0x451218,
+        skyHorizon: 0xbe3a24,
+        moonColor: 0xff6b35,
         keyColor: 0xffb38a,
-        keyInt: 2.6,
-        hemiSky: 0xff7b54,
-        hemiGround: 0x241010,
-        hemiInt: 0.9,
+        keyInt: 1.15,
+        hemiSky: 0xff6e4a,
+        hemiGround: 0x0d0407,
+        hemiInt: 0.65,
         rimColor: 0xff3b30,
-        rimInt: 2.4,
-        lanternColor: 0xff8833,
-        stoneTint: '#463834',
-        weatherColor: 0xff8a3d,
-        pillarColor: 0x2e1f1c,
-        toriiColor: 0x8f1d1d,
+        rimInt: 3.4,
+        lanternColor: 0xff7b29,
+        stoneTint: '#1a1214',
+        weatherColor: 0xff9e44,
+        silhouetteFar: 0x24090c,
+        silhouetteMid: 0x0c0407,
+        mistColor: 0xe05232,
       };
-    case 'storm':
+    case 'storm': // Abyssal Storm Keep — Electric Cobalt-Violet Mist
       return {
-        fogColor: 0x0b1524,
-        fogDensity: 0.03,
-        skyTop: 0x060c18,
-        skyHorizon: 0x1c3654,
-        keyColor: 0xc2e2ff,
-        keyInt: 2.3,
-        hemiSky: 0x5ca4e6,
-        hemiGround: 0x101822,
-        hemiInt: 0.95,
-        rimColor: 0x38bdf8,
-        rimInt: 2.6,
-        lanternColor: 0x38bdf8,
-        stoneTint: '#364152',
-        weatherColor: 0xbae6fd,
-        pillarColor: 0x1e293b,
-        toriiColor: 0x334155,
-      };
-    case 'sakura':
-      return {
-        fogColor: 0x3b242c,
+        fogColor: 0x101c3a,
         fogDensity: 0.024,
-        skyTop: 0x2a1828,
-        skyHorizon: 0x8c5250,
-        keyColor: 0xffe0b8,
-        keyInt: 2.7,
-        hemiSky: 0xf9a8d4,
-        hemiGround: 0x352522,
-        hemiInt: 1.0,
-        rimColor: 0xfb7185,
-        rimInt: 2.2,
-        lanternColor: 0xfbbf24,
-        stoneTint: '#594b44',
-        weatherColor: 0xfda4af,
-        pillarColor: 0x452d26,
-        toriiColor: 0xb91c1c,
+        skyTop: 0x040714,
+        skyMid: 0x1a2858,
+        skyHorizon: 0x4e66c8,
+        moonColor: 0x93c5fd,
+        keyColor: 0xb8d9ff,
+        keyInt: 1.05,
+        hemiSky: 0x60a5fa,
+        hemiGround: 0x050814,
+        hemiInt: 0.68,
+        rimColor: 0x38bdf8,
+        rimInt: 3.6,
+        lanternColor: 0x38bdf8,
+        stoneTint: '#111622',
+        weatherColor: 0x7dd3fc,
+        silhouetteFar: 0x0b122b,
+        silhouetteMid: 0x040711,
+        mistColor: 0x4f75e8,
       };
-    default: // bamboo
+    case 'sakura': // Twilight Amethyst Ruin — Magenta-Indigo Dark Fantasy
       return {
-        fogColor: 0x0d1b2c,
-        fogDensity: 0.026,
-        skyTop: 0x07101c,
-        skyHorizon: 0x1d3a56,
-        keyColor: 0xfbe5be,
-        keyInt: 2.5,
-        hemiSky: 0x7fb4e0,
-        hemiGround: 0x172024,
-        hemiInt: 0.95,
-        rimColor: 0xf59e0b,
-        rimInt: 2.2,
-        lanternColor: 0xffaa33,
-        stoneTint: '#3e474e',
-        weatherColor: 0xd9f99d,
-        pillarColor: 0x1b3b2c,
-        toriiColor: 0x991b1b,
+        fogColor: 0x2b102d,
+        fogDensity: 0.023,
+        skyTop: 0x090412,
+        skyMid: 0x431842,
+        skyHorizon: 0xc2497c,
+        moonColor: 0xf9a8d4,
+        keyColor: 0xfbcfe8,
+        keyInt: 1.15,
+        hemiSky: 0xf472b6,
+        hemiGround: 0x0b0510,
+        hemiInt: 0.68,
+        rimColor: 0xf43f5e,
+        rimInt: 3.2,
+        lanternColor: 0xf472b6,
+        stoneTint: '#19101a',
+        weatherColor: 0xf9a8d4,
+        silhouetteFar: 0x1e0921,
+        silhouetteMid: 0x09030b,
+        mistColor: 0xc94f86,
+      };
+    default: // bamboo -> Cursed Moonlit Grove (iconic Shadow Knight teal-cyan moonlit fog!)
+      return {
+        fogColor: 0x0e2a38,
+        fogDensity: 0.022,
+        skyTop: 0x030a12,
+        skyMid: 0x123e4f,
+        skyHorizon: 0x3ea0b8,
+        moonColor: 0xcffafe,
+        keyColor: 0xa5f3fc,
+        keyInt: 1.0,
+        hemiSky: 0x38bdf8,
+        hemiGround: 0x040a10,
+        hemiInt: 0.62,
+        rimColor: 0x22d3ee,
+        rimInt: 3.5,
+        lanternColor: 0x22d3ee,
+        stoneTint: '#0e141b',
+        weatherColor: 0x67e8f9,
+        silhouetteFar: 0x081b26,
+        silhouetteMid: 0x03080e,
+        mistColor: 0x38a5bd,
       };
   }
 }
@@ -119,7 +136,7 @@ export function createStoneTextures(
 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#9a9a9a';
+  rctx.fillStyle = '#484848'; // wet dark obsidian sheen!
   rctx.fillRect(0, 0, size, size);
 
   const rows = 4;
@@ -131,34 +148,33 @@ export function createStoneTextures(
     for (let c = -1; c <= cols; c++) {
       const x = c * rw + offset;
       const y = r * rh;
-      const shade = (Math.random() - 0.5) * 26;
+      const shade = (Math.random() - 0.5) * 18;
       ctx.fillStyle =
         shade > 0
-          ? `rgba(255,250,240,${(shade / 255) * 0.7})`
-          : `rgba(0,0,0,${(-shade / 255) * 0.85})`;
+          ? `rgba(180,210,235,${(shade / 255) * 0.25})`
+          : `rgba(0,0,0,${(-shade / 255) * 0.7})`;
       ctx.fillRect(x + 3, y + 3, rw - 6, rh - 6);
 
-      // Subtle glossy wet stone variance
-      const rv = Math.floor(115 + Math.random() * 90);
+      // Wet rain puddles reflecting glowing slashes
+      const rv = Math.floor(38 + Math.random() * 88);
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rctx.fillRect(x + 3, y + 3, rw - 6, rh - 6);
 
-      // Mortar seam
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-      ctx.lineWidth = 4;
+      // Dark cracked gothic seam
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.lineWidth = 5;
       ctx.strokeRect(x + 1, y + 1, rw - 2, rh - 2);
-      rctx.strokeStyle = '#e5e5e5';
-      rctx.lineWidth = 4;
+      rctx.strokeStyle = '#d4d4d4';
+      rctx.lineWidth = 5;
       rctx.strokeRect(x + 1, y + 1, rw - 2, rh - 2);
     }
   }
 
-  // Fine surface grain speckles
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 650; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
-    ctx.fillRect(x, y, 2.5, 2.5);
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(200,230,255,0.035)' : 'rgba(0,0,0,0.12)';
+    ctx.fillRect(x, y, 3, 2);
   }
 
   const map = new THREE.CanvasTexture(col);
@@ -177,6 +193,122 @@ export function createStoneTextures(
   return {map, roughnessMap};
 }
 
+function makeGothicArchGroup(mat: THREE.Material, glowColor: number): THREE.Group {
+  const g = new THREE.Group();
+  // Ruined gothic pointed cathedral archway silhouette (distinctly Shadow Knight Harmonia!)
+  const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.2, 0.65), mat);
+  pillarL.position.set(-2.2, 2.6, 0);
+  const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.4, 0.65), mat);
+  pillarR.position.set(2.2, 2.2, 0);
+  // Pointed spire caps
+  const spireL = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 4), mat);
+  spireL.position.set(-2.2, 6.2, 0);
+  spireL.rotation.y = Math.PI * 0.25;
+  const spireR = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.5, 4), mat);
+  spireR.position.set(2.2, 4.9, 0);
+  spireR.rotation.y = Math.PI * 0.25;
+  // Broken pointed arch ribs reaching toward apex
+  const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.1, 0.52), mat);
+  ribL.position.set(-1.35, 5.7, 0);
+  ribL.rotation.z = -0.52;
+  const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.2, 0.48), mat);
+  ribR.position.set(1.55, 5.15, 0);
+  ribR.rotation.z = 0.56;
+  // Subtle hanging iron chain + glowing soul brazier inside arch
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 5), mat);
+  chain.position.set(-1.45, 4.1, 0.2);
+  const orb = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getSoftGlowTexture(),
+      color: glowColor,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    })
+  );
+  orb.scale.set(1.1, 1.1, 1);
+  orb.position.set(-1.45, 3.15, 0.2);
+  g.add(pillarL, pillarR, spireL, spireR, ribL, ribR, chain, orb);
+  return g;
+}
+
+function makeGnarledDeadTree(mat: THREE.Material, height: number): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.34, height, 6), mat);
+  trunk.position.y = height * 0.5;
+  trunk.rotation.z = (Math.random() - 0.5) * 0.14;
+  g.add(trunk);
+
+  // Twisted gothic dead branches silhouetted sharply against the moonlit mist
+  const branches = [
+    {y: height * 0.65, len: 2.3, ang: 0.85},
+    {y: height * 0.72, len: 2.1, ang: -0.92},
+    {y: height * 0.86, len: 1.6, ang: 0.62},
+    {y: height * 0.9, len: 1.5, ang: -0.58},
+  ];
+  for (const b of branches) {
+    const br = new THREE.Mesh(new THREE.ConeGeometry(0.09, b.len, 5), mat);
+    br.position.set(Math.sin(b.ang) * (b.len * 0.35), b.y, 0);
+    br.rotation.z = -b.ang;
+    g.add(br);
+  }
+  return g;
+}
+
+function makeJaggedSkylineMesh(width: number, height: number, mat: THREE.Material): THREE.Mesh {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width * 0.5, 0);
+  const segs = 28;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const x = -width * 0.5 + t * width;
+    // Tall gothic spires & jagged dark mountain crags framing sides, leaving center lower for Moon!
+    const edgeWeight = Math.abs(t - 0.5) * 2;
+    const spire = i % 5 === 0 ? 1.45 + Math.random() * 1.15 : 0;
+    const y =
+      1.6 +
+      edgeWeight * height * 0.58 +
+      Math.sin(t * Math.PI * 7) * 1.3 +
+      Math.random() * 1.4 +
+      spire;
+    shape.lineTo(x, y);
+  }
+  shape.lineTo(width * 0.5, 0);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  return new THREE.Mesh(geo, mat);
+}
+
+// Tapered razor-sharp Shadow Knight crescent sword-wave geometry!
+function makeCrescentBladeGeo(radius: number, thick: number, arcAngle: number): THREE.BufferGeometry {
+  const segs = 22;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const a = (t - 0.5) * arcAngle;
+    // Fat blazing belly in the middle tapering to needle-sharp horns at both ends!
+    const w = Math.sin(t * Math.PI) * thick;
+    const rOut = radius + w * 0.58;
+    const rIn = radius - w * 0.42;
+    positions.push(Math.cos(a) * rIn, Math.sin(a) * rIn, 0);
+    positions.push(Math.cos(a) * rOut, Math.sin(a) * rOut, 0);
+  }
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export interface ArenaPropSet {
   group: THREE.Group;
   groundMat: THREE.MeshStandardMaterial;
@@ -186,6 +318,7 @@ export interface ArenaPropSet {
   weatherMesh: THREE.InstancedMesh;
   weatherData: {x: number; y: number; z: number; vx: number; vy: number; rot: number; scale: number}[];
   scrollObjects: THREE.Object3D[];
+  mistLayers: THREE.Mesh[];
 }
 
 export function buildArenaEnvironment(
@@ -201,13 +334,14 @@ export function buildArenaEnvironment(
   scene.background = new THREE.Color(theme.fogColor);
   scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity);
 
-  // Atmospheric gradient sky dome
-  const skyGeo = new THREE.SphereGeometry(55, 20, 14);
+  // 3-stop luminous backlit sky dome shader (BRIGHT misty horizon directly behind dark fighters!)
+  const skyGeo = new THREE.SphereGeometry(58, 22, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
       topColor: {value: new THREE.Color(theme.skyTop)},
+      midColor: {value: new THREE.Color(theme.skyMid)},
       horizonColor: {value: new THREE.Color(theme.skyHorizon)},
     },
     vertexShader: `
@@ -219,233 +353,226 @@ export function buildArenaEnvironment(
     `,
     fragmentShader: `
       uniform vec3 topColor;
+      uniform vec3 midColor;
       uniform vec3 horizonColor;
       varying vec3 vPos;
       void main() {
-        float h = clamp(normalize(vPos).y * 1.45 + 0.12, 0.0, 1.0);
-        gl_FragColor = vec4(mix(horizonColor, topColor, pow(h, 0.85)), 1.0);
+        float h = clamp(normalize(vPos).y * 1.65 + 0.08, 0.0, 1.0);
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.36, h));
+        col = mix(col, topColor, smoothstep(0.32, 0.92, h));
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
   group.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Textured stone courtyard bridge stretching smoothly into the distance
+  // Subtle dark wet obsidian combat floor reflecting slash glow & moonlit horizon
   const {map, roughnessMap} = createStoneTextures(renderer, theme.stoneTint);
   const groundMat = new THREE.MeshStandardMaterial({
     map,
     roughnessMap,
-    roughness: 0.72,
-    metalness: 0.12,
+    roughness: 0.34,
+    metalness: 0.48,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(76, 18), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(82, 18), groundMat);
   ground.rotation.x = -Math.PI * 0.5;
   ground.position.set(0, 0, -1);
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Subtle dark outer valley floor extending beyond the bridge so world never looks like a floating strip
   const outerFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 100),
-    new THREE.MeshStandardMaterial({color: theme.fogColor, roughness: 0.95, metalness: 0})
+    new THREE.PlaneGeometry(150, 100),
+    new THREE.MeshBasicMaterial({color: theme.silhouetteMid})
   );
   outerFloor.rotation.x = -Math.PI * 0.5;
   outerFloor.position.set(0, -0.35, -18);
   group.add(outerFloor);
 
-  // Distant painted vista plane blending softly behind the bridge
+  // Subtle distant texture plane blended very lightly so procedural gothic parallax stays hero
   const backdropMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
+    color: theme.skyHorizon,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.14,
     depthWrite: false,
   });
-  const backdropMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 19), backdropMat);
-  backdropMesh.position.set(0, 7.2, -16.5);
+  const backdropMesh = new THREE.Mesh(new THREE.PlaneGeometry(52, 22), backdropMat);
+  backdropMesh.position.set(0, 7.5, -22);
   group.add(backdropMesh);
 
-  // Load painterly stage artwork onto distant parallax plane (optional graceful fallback if offline)
-  const loader = new THREE.TextureLoader();
-  loader.setCrossOrigin('anonymous');
-  loader.load(stage.imageUrl, (tex) => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    backdropMat.map = tex;
-    backdropMat.needsUpdate = true;
-  });
-
-  // Shadow Knight signature massive glowing Moon / Blood Moon / Storm Moon with volumetric halo!
-  const moonColor =
-    stage.id === 'citadel'
-      ? 0xff5a36
-      : stage.id === 'storm'
-        ? 0x7dd3fc
-        : stage.id === 'sakura'
-          ? 0xfecdd3
-          : 0xfef3c7;
+  // Colossal luminous Moon / Eclipse directly behind duelists for dramatic silhouette framing!
   const moonDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(3.4, 32),
-    new THREE.MeshBasicMaterial({color: moonColor, fog: false})
+    new THREE.CircleGeometry(4.1, 40),
+    new THREE.MeshBasicMaterial({color: theme.moonColor, fog: false})
   );
-  moonDisc.position.set(1.5, 5.4, -15.4);
+  moonDisc.position.set(0.4, 4.4, -17.5);
   group.add(moonDisc);
 
   const moonHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: getSoftGlowTexture(),
-      color: moonColor,
+      color: theme.skyHorizon,
       blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.62,
       depthWrite: false,
       fog: false,
     })
   );
-  moonHalo.scale.set(18, 18, 1);
-  moonHalo.position.set(1.5, 5.4, -15.5);
+  moonHalo.scale.set(22, 22, 1);
+  moonHalo.position.set(0.4, 4.4, -17.8);
   group.add(moonHalo);
 
-  // Diagonal volumetric moonbeam god-ray shafts sweeping across the duel zone
+  // Soft low horizon glow billboard right behind ground Y=1.4 so jet-black fighter legs pop!
+  const horizonGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getSoftGlowTexture(),
+      color: theme.mistColor,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  horizonGlow.scale.set(34, 9.5, 1);
+  horizonGlow.position.set(0, 1.5, -10.5);
+  group.add(horizonGlow);
+
+  // Diagonal volumetric light shafts slicing through the mist
   const rayMat = new THREE.MeshBasicMaterial({
-    color: moonColor,
+    color: theme.moonColor,
     blending: THREE.AdditiveBlending,
     transparent: true,
-    opacity: 0.048,
+    opacity: 0.04,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   for (let i = 0; i < 3; i++) {
-    const ray = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 16), rayMat);
-    ray.position.set(-4.5 + i * 4.8, 5.6, -2.5);
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 18), rayMat);
+    ray.position.set(-4.6 + i * 4.8, 5.4, -4.5);
     ray.rotation.z = -0.34;
     group.add(ray);
   }
 
-  // Etched glowing combat rune ring in the stone courtyard center
-  const runeRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.65, 2.8, 48),
+  // Far parallax jagged gothic castle skyline & crag silhouette
+  const farMat = new THREE.MeshBasicMaterial({color: theme.silhouetteFar, fog: true});
+  const farSkyline = makeJaggedSkylineMesh(54, 7.5, farMat);
+  farSkyline.position.set(0, -0.4, -13.5);
+  group.add(farSkyline);
+
+  // Glowing rim edge along the arena floor lip
+  const floorRim = new THREE.Mesh(
+    new THREE.BoxGeometry(82, 0.06, 0.14),
     new THREE.MeshBasicMaterial({
       color: theme.rimColor,
-      blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.24,
-      depthWrite: false,
+      opacity: 0.52,
     })
   );
-  runeRing.rotation.x = -Math.PI * 0.5;
-  runeRing.position.set(0.2, 0.025, 0);
-  group.add(runeRing);
+  floorRim.position.set(0, 0.04, -3.35);
+  group.add(floorRim);
 
-  // Flanking stone bridge curbs
-  const curbMat = new THREE.MeshStandardMaterial({color: 0x2b3038, roughness: 0.85, metalness: 0.08});
-  for (const zPos of [-4.2, 2.8]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(76, 0.34, 0.55), curbMat);
-    curb.position.set(0, 0.14, zPos);
-    curb.receiveShadow = true;
-    group.add(curb);
-  }
-
-  // Scrolling journey props: Torii gates, Stone Tōrō Lanterns, Bamboo / Pillars
+  // Dark craggy midground parapet silhouettes
   const scrollObjects: THREE.Object3D[] = [];
   const lanternLights: THREE.PointLight[] = [];
-  const toriiMat = new THREE.MeshStandardMaterial({color: theme.toriiColor, roughness: 0.55, metalness: 0.15});
-  const stoneMat = new THREE.MeshStandardMaterial({color: 0x4b5563, roughness: 0.9, metalness: 0.06});
-  const lanternGlowMat = new THREE.MeshStandardMaterial({
-    color: theme.lanternColor,
-    emissive: theme.lanternColor,
-    emissiveIntensity: 3.0,
-    roughness: 0.3,
-  });
-  const pillarMat = new THREE.MeshStandardMaterial({color: theme.pillarColor, roughness: 0.72, metalness: 0.08});
+  const midMat = new THREE.MeshBasicMaterial({color: theme.silhouetteMid});
+  const stoneMat = new THREE.MeshStandardMaterial({color: 0x090b10, roughness: 0.78, metalness: 0.2});
 
-  // 3 monumental Vermilion Torii Gates spaced along the journey road
+  // 3 monumental ruined Gothic Cathedral Arches (replaces red Torii gates!)
   for (let i = 0; i < 3; i++) {
-    const gate = new THREE.Group();
-    gate.position.set(-14 + i * 15, 0, -5.6);
-    const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 6.4, 10), toriiMat);
-    pL.position.set(-2.5, 3.2, 0);
-    const pR = pL.clone();
-    pR.position.x = 2.5;
-    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.42, 0.52), toriiMat);
-    beamTop.position.set(0, 6.35, 0);
-    const beamMid = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.28, 0.34), toriiMat);
-    beamMid.position.set(0, 5.25, 0);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.18, 0.66), curbMat);
-    cap.position.set(0, 6.62, 0);
-    gate.add(pL, pR, beamTop, beamMid, cap);
-    group.add(gate);
-    scrollObjects.push(gate);
+    const arch = makeGothicArchGroup(midMat, theme.lanternColor);
+    arch.position.set(-14 + i * 15, 0, -5.8);
+    group.add(arch);
+    scrollObjects.push(arch);
   }
 
-  // 6 Glowing Stone Tōrō Lanterns lining the courtyard
-  for (let i = 0; i < 6; i++) {
-    const lantern = new THREE.Group();
-    lantern.position.set(-16 + i * 6.8, 0, -4.45);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.38, 6), stoneMat);
-    base.position.y = 0.19;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.35, 6), stoneMat);
-    post.position.y = 1.02;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lanternGlowMat);
-    box.position.y = 1.88;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.36, 4), stoneMat);
-    roof.position.y = 2.24;
-    roof.rotation.y = Math.PI * 0.25;
-    // Soft bloom flame halo on each stone lantern
-    const lGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: getSoftGlowTexture(),
-        color: theme.lanternColor,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        opacity: 0.52,
-        depthWrite: false,
-      })
-    );
-    lGlow.scale.set(2.4, 2.4, 1);
-    lGlow.position.y = 1.9;
-    lantern.add(base, post, box, roof, lGlow);
-    group.add(lantern);
-    scrollObjects.push(lantern);
+  // 10 Gnarled dead twisted gothic trees framing the misty skyline
+  for (let i = 0; i < 10; i++) {
+    const tree = makeGnarledDeadTree(midMat, 4.4 + (i % 3) * 1.45);
+    tree.position.set(-20 + i * 4.4 + (Math.random() - 0.5) * 0.9, 0, -6.5 - (i % 2) * 2.1);
+    group.add(tree);
+    scrollObjects.push(tree);
+  }
 
-    // Keep dynamic point lights tight (<= 2) for smooth phone WebGL performance
-    if (!isSoftwareGl && (i === 2 || i === 4)) {
-      const pl = new THREE.PointLight(theme.lanternColor, 3.8, 11, 2);
-      pl.position.set(0, 2.0, 0.45);
-      lantern.add(pl);
+  // 8 Tilted Gothic Obelisks / Gravestones & Soul Braziers lining the floor edge
+  for (let i = 0; i < 8; i++) {
+    const prop = new THREE.Group();
+    prop.position.set(-18 + i * 5.2, 0, -3.85);
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.95 + (i % 3) * 0.55, 0.22),
+      stoneMat
+    );
+    slab.position.y = (0.95 + (i % 3) * 0.55) * 0.5;
+    slab.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.12;
+    prop.add(slab);
+
+    if (i % 2 === 0) {
+      const brazierGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: getSoftGlowTexture(),
+          color: theme.lanternColor,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.62,
+          depthWrite: false,
+        })
+      );
+      brazierGlow.scale.set(1.8, 1.8, 1);
+      brazierGlow.position.set(0, 1.55, 0.12);
+      prop.add(brazierGlow);
+    }
+    group.add(prop);
+    scrollObjects.push(prop);
+
+    if (!isSoftwareGl && (i === 2 || i === 5)) {
+      const pl = new THREE.PointLight(theme.lanternColor, 3.2, 10, 2);
+      pl.position.set(0, 1.7, 0.8);
+      prop.add(pl);
       lanternLights.push(pl);
     }
   }
 
-  // Distant bamboo stalks / sakura trunks / storm pillars for layered depth parallax
-  for (let i = 0; i < 16; i++) {
-    const h = 6 + (i % 4) * 2.2;
-    const r = stage.id === 'bamboo' ? 0.14 : 0.28;
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 7), pillarMat);
-    stalk.position.set(-20 + i * 2.8 + (Math.random() - 0.5) * 0.6, h * 0.5, -7.2 - (i % 3) * 1.6);
-    group.add(stalk);
-    scrollObjects.push(stalk);
-
-    if (stage.id === 'sakura') {
-      const canopy = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1.45, 0),
-        new THREE.MeshStandardMaterial({color: 0xf472b6, roughness: 0.85, metalness: 0})
-      );
-      canopy.scale.set(1.4, 0.72, 1.0);
-      canopy.position.set(0, h * 0.48, 0);
-      stalk.add(canopy);
-    }
+  // Drifting low luminous ground mist bands behind fighters
+  const mistLayers: THREE.Mesh[] = [];
+  const mistMat = new THREE.MeshBasicMaterial({
+    color: theme.mistColor,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(24, 3.2), mistMat);
+    m.position.set(-14 + i * 11, 1.05 + (i % 2) * 0.55, -3.1 - (i % 2) * 1.4);
+    group.add(m);
+    mistLayers.push(m);
   }
 
-  // GPU Instanced Weather Particles (sakura petals, storm rain, citadel embers, bamboo mist)
-  const wCount = stage.weather === 'rain' ? 120 : 64;
+  // Foreground dark framing rocky silhouette spikes along extreme bottom lip (2.5D depth!)
+  for (let i = 0; i < 7; i++) {
+    const spike = new THREE.Mesh(
+      new THREE.ConeGeometry(0.45 + Math.random() * 0.3, 0.8 + Math.random() * 0.5, 4),
+      midMat
+    );
+    spike.position.set(-14 + i * 4.8, 0.18, 3.4);
+    spike.rotation.z = (Math.random() - 0.5) * 0.25;
+    group.add(spike);
+    scrollObjects.push(spike);
+  }
+
+  // GPU Instanced Weather Particles (glowing embers, electric rain, spirit wisps, dark petals)
+  const wCount = stage.weather === 'rain' ? 140 : 72;
   const wGeo =
     stage.weather === 'rain'
-      ? new THREE.BoxGeometry(0.025, 0.55, 0.025)
+      ? new THREE.BoxGeometry(0.025, 0.62, 0.025)
       : stage.weather === 'petals'
         ? new THREE.PlaneGeometry(0.16, 0.09)
-        : new THREE.SphereGeometry(stage.weather === 'mist' ? 0.18 : 0.06, 6, 6);
+        : new THREE.SphereGeometry(stage.weather === 'mist' ? 0.14 : 0.065, 6, 6);
   const wMat = new THREE.MeshBasicMaterial({
     color: theme.weatherColor,
     transparent: true,
-    opacity: stage.weather === 'mist' ? 0.22 : 0.78,
+    opacity: stage.weather === 'mist' ? 0.38 : 0.88,
+    blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -455,19 +582,19 @@ export function buildArenaEnvironment(
   for (let i = 0; i < wCount; i++) {
     weatherData.push({
       x: (Math.random() - 0.5) * 28,
-      y: Math.random() * 9,
-      z: (Math.random() - 0.5) * 10 - 1.5,
-      vx: stage.weather === 'rain' ? -2.2 : stage.weather === 'petals' ? -1.4 : (Math.random() - 0.5) * 0.6,
+      y: Math.random() * 8.5,
+      z: (Math.random() - 0.5) * 9 - 1.5,
+      vx: stage.weather === 'rain' ? -2.6 : stage.weather === 'petals' ? -1.5 : (Math.random() - 0.5) * 0.8,
       vy:
         stage.weather === 'rain'
-          ? -12
+          ? -13.5
           : stage.weather === 'embers'
-            ? 1.6 + Math.random() * 1.4
+            ? 1.9 + Math.random() * 1.6
             : stage.weather === 'petals'
-              ? -1.1 - Math.random() * 0.8
-              : 0.12,
+              ? -1.2 - Math.random() * 0.9
+              : 0.32 + Math.random() * 0.35,
       rot: Math.random() * Math.PI * 2,
-      scale: 0.75 + Math.random() * 0.55,
+      scale: 0.72 + Math.random() * 0.6,
     });
   }
   group.add(weatherMesh);
@@ -481,6 +608,7 @@ export function buildArenaEnvironment(
     weatherMesh,
     weatherData,
     scrollObjects,
+    mistLayers,
   };
 }
 
@@ -494,11 +622,13 @@ export function disposeArenaEnvironment(scene: THREE.Scene, set: ArenaPropSet): 
       m.geometry?.dispose();
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       mats.forEach((mat) => mat?.dispose());
+    } else if ((obj as THREE.Sprite).isSprite) {
+      (obj as THREE.Sprite).material?.dispose();
     }
   });
 }
 
-// ---------- 3D Combat VFX & Impact Sparks ----------
+// ---------- 3D Shadow Knight Crescent Slash VFX & Sparks ----------
 export interface Spark3D {
   x: number;
   y: number;
@@ -516,7 +646,7 @@ export interface SlashEffect3D {
   group: THREE.Group;
   elapsed: number;
   duration: number;
-  kind: 'arc' | 'cross' | 'ring' | 'bolt' | 'nova' | 'wave' | 'rain';
+  kind: 'arc' | 'cross' | 'ring' | 'bolt' | 'nova' | 'wave' | 'rain' | 'ghost';
   baseScale: number;
 }
 
@@ -532,11 +662,11 @@ export function spawnMoveEffect3D(
   g.position.set(x, y, z);
   const c1 = new THREE.Color(move.color);
   const c2 = new THREE.Color(move.secondaryColor);
-  const mult = tierLabel === 'rare' ? 1.45 : tierLabel === 'flawless_special' ? 1.22 : 1.0;
+  const mult = tierLabel === 'rare' ? 1.55 : tierLabel === 'flawless_special' ? 1.3 : 1.08;
 
   let kind: SlashEffect3D['kind'] = 'arc';
 
-  const makeMat = (col: THREE.Color, op = 0.92) =>
+  const makeMat = (col: THREE.Color, op = 0.96) =>
     new THREE.MeshBasicMaterial({
       color: col,
       transparent: true,
@@ -546,78 +676,106 @@ export function spawnMoveEffect3D(
       side: THREE.DoubleSide,
     });
 
+  // Always add a blinding hit-impact center flare sprite for explosive Shadow Knight punch!
+  const flash = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getSoftGlowTexture(),
+      color: c2,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    })
+  );
+  flash.scale.set(2.8 * mult, 2.8 * mult, 1);
+  g.add(flash);
+
   if (move.pattern === 'lightning_strike' || move.pattern === 'chain_lightning') {
     kind = 'bolt';
     const count = move.pattern === 'chain_lightning' ? 3 : 1;
     for (let i = 0; i < count; i++) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 9, 6), makeMat(i === 0 ? c1 : c2));
-      bolt.position.set((i - (count - 1) * 0.5) * 1.1, 3.2, (Math.random() - 0.5) * 0.5);
-      bolt.rotation.z = (Math.random() - 0.5) * 0.18;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 10, 5), makeMat(i === 0 ? new THREE.Color(0xffffff) : c1));
+      bolt.position.set((i - (count - 1) * 0.5) * 1.15, 3.6, (Math.random() - 0.5) * 0.5);
+      bolt.rotation.z = (Math.random() - 0.5) * 0.22;
       g.add(bolt);
     }
-    const core = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 8, 24), makeMat(c2));
-    core.rotation.x = Math.PI * 0.5;
-    core.position.y = -y + 0.06;
-    g.add(core);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85 * mult, 1.55 * mult, 28), makeMat(c2));
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = -y + 0.05;
+    g.add(ring);
   } else if (move.pattern === 'eclipse_nova' || move.pattern === 'meteor_drop') {
     kind = 'nova';
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(1.0 * mult, 16, 12), makeMat(c2, 0.65));
-    g.add(orb);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.45 * mult, 0.12, 8, 28), makeMat(c1));
-    halo.rotation.x = Math.PI * 0.35;
-    g.add(halo);
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(1.15 * mult, 16, 12), makeMat(c1, 0.62));
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.55 * mult, 12, 10), makeMat(new THREE.Color(0xffffff), 0.95));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3 * mult, 1.9 * mult, 32), makeMat(c2));
+    ring.rotation.x = Math.PI * 0.35;
+    g.add(outer, core, ring);
   } else if (move.pattern === 'ground_shatter' || move.pattern === 'ink_ring') {
     kind = 'ring';
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25 * mult, 0.14, 8, 28), makeMat(c1));
-    ring.rotation.x = Math.PI * 0.5;
-    ring.position.y = -y + 0.08;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.95 * mult, 1.75 * mult, 28), makeMat(c1));
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = -y + 0.06;
     g.add(ring);
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.85 * mult, 0.09, 8, 24), makeMat(c2));
-    ring2.rotation.x = Math.PI * 0.5;
-    ring2.position.y = -y + 0.12;
-    g.add(ring2);
+    // Jagged dark obsidian shockwave spikes bursting upward!
+    const shardMat = new THREE.MeshBasicMaterial({color: 0x05070c});
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(0.16 * mult, 1.25 * mult, 4), i % 2 === 0 ? shardMat : makeMat(c2));
+      shard.position.set(Math.cos(a) * 1.15 * mult, -y + 0.55 * mult, Math.sin(a) * 0.55);
+      shard.rotation.z = -Math.cos(a) * 0.45;
+      g.add(shard);
+    }
   } else if (move.pattern === 'double_cross' || move.pattern === 'dimension_cut') {
     kind = 'cross';
-    const cuts = move.pattern === 'dimension_cut' ? 5 : 2;
+    const cuts = move.pattern === 'dimension_cut' ? 6 : 2;
     for (let i = 0; i < cuts; i++) {
-      const ang = -0.8 + (i / Math.max(1, cuts - 1)) * 1.6;
-      const blade = new THREE.Mesh(new THREE.PlaneGeometry(3.8 * mult, 0.18 * mult), makeMat(i % 2 === 0 ? c1 : c2));
+      const ang = -0.95 + (i / Math.max(1, cuts - 1)) * 1.9;
+      const blade = new THREE.Mesh(makeCrescentBladeGeo(2.0 * mult, 0.34 * mult, Math.PI * 0.72), makeMat(i % 2 === 0 ? c1 : c2));
       blade.rotation.z = ang;
       blade.position.z = 0.25 + i * 0.04;
       g.add(blade);
+      const hot = new THREE.Mesh(makeCrescentBladeGeo(2.0 * mult, 0.12 * mult, Math.PI * 0.62), makeMat(new THREE.Color(0xffffff)));
+      hot.rotation.z = ang;
+      hot.position.z = 0.28 + i * 0.04;
+      g.add(hot);
     }
   } else if (move.pattern === 'blade_rain') {
     kind = 'rain';
-    for (let i = 0; i < 7; i++) {
-      const sword = new THREE.Mesh(new THREE.ConeGeometry(0.08, 1.5, 5), makeMat(i % 2 === 0 ? c1 : c2));
-      sword.position.set((i - 3) * 0.55, 1.8 + (i % 3) * 0.65, (Math.random() - 0.5) * 0.8);
-      sword.rotation.z = -2.45;
+    for (let i = 0; i < 8; i++) {
+      const sword = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.9, 4), makeMat(i % 2 === 0 ? c1 : c2));
+      sword.position.set((i - 3.5) * 0.52, 2.0 + (i % 3) * 0.65, (Math.random() - 0.5) * 0.6);
+      sword.rotation.z = -2.42;
       g.add(sword);
     }
   } else if (move.pattern === 'spinning_vortex' || move.pattern === 'petal_storm') {
     kind = 'ring';
     for (let i = 0; i < 3; i++) {
-      const swirl = new THREE.Mesh(new THREE.TorusGeometry((1.05 + i * 0.35) * mult, 0.075, 8, 26, Math.PI * 1.55), makeMat(i % 2 === 0 ? c1 : c2));
-      swirl.rotation.x = Math.PI * 0.48 + (i - 1) * 0.3;
-      swirl.rotation.z = i * 1.1;
+      const swirl = new THREE.Mesh(makeCrescentBladeGeo((1.25 + i * 0.42) * mult, 0.38 * mult, Math.PI * 1.35), makeMat(i % 2 === 0 ? c1 : c2));
+      swirl.rotation.x = Math.PI * 0.42 + (i - 1) * 0.35;
+      swirl.rotation.z = i * 1.3;
       g.add(swirl);
     }
   } else {
+    // Huge sweeping jagged Shadow Knight crescent sword-wave!
     kind = 'arc';
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(1.45 * mult, 0.14 * mult, 8, 22, Math.PI * 1.15), makeMat(c2));
-    arc.rotation.z = -Math.PI * 0.32 + (Math.random() - 0.5) * 1.4;
-    arc.scale.set(1.0, 1.0, 0.35);
-    g.add(arc);
-    const core = new THREE.Mesh(new THREE.TorusGeometry(1.48 * mult, 0.055 * mult, 6, 22, Math.PI * 0.95), makeMat(new THREE.Color(0xffffff)));
-    core.rotation.z = arc.rotation.z + 0.08;
-    g.add(core);
+    const rot = -0.55 + (Math.random() - 0.5) * 1.65;
+    const outerArc = new THREE.Mesh(makeCrescentBladeGeo(1.78 * mult, 0.58 * mult, Math.PI * 0.98), makeMat(c2, 0.92));
+    outerArc.rotation.z = rot;
+    outerArc.position.x = -0.45;
+    g.add(outerArc);
+
+    const innerHot = new THREE.Mesh(makeCrescentBladeGeo(1.84 * mult, 0.2 * mult, Math.PI * 0.85), makeMat(new THREE.Color(0xffffff), 0.98));
+    innerHot.rotation.z = rot;
+    innerHot.position.x = -0.42;
+    innerHot.position.z = 0.06;
+    g.add(innerHot);
   }
 
   scene.add(g);
   return {
     group: g,
     elapsed: 0,
-    duration: Math.max(0.32, Math.min(0.68, move.duration * 0.85)),
+    duration: Math.max(0.34, Math.min(0.68, move.duration * 0.88)),
     kind,
     baseScale: mult,
   };
@@ -632,16 +790,20 @@ export function spawnEnemyWaveEffect3D(
 ): SlashEffect3D {
   const g = new THREE.Group();
   g.position.set(x, y, z);
-  const mat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(colorHex),
-    transparent: true,
-    opacity: 0.9,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const arc = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.12, 8, 20, Math.PI * 1.1), mat);
-  arc.rotation.z = Math.PI * 0.65;
+  const c = new THREE.Color(colorHex);
+  const arc = new THREE.Mesh(
+    makeCrescentBladeGeo(1.55, 0.44, Math.PI * 0.92),
+    new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  arc.rotation.z = Math.PI * 0.95;
+  arc.position.x = 0.5;
   g.add(arc);
   scene.add(g);
   return {
@@ -661,6 +823,8 @@ export function disposeSlashEffect3D(scene: THREE.Scene, fx: SlashEffect3D): voi
       m.geometry?.dispose();
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       mats.forEach((mt) => mt?.dispose());
+    } else if ((obj as THREE.Sprite).isSprite) {
+      (obj as THREE.Sprite).material?.dispose();
     }
   });
 }

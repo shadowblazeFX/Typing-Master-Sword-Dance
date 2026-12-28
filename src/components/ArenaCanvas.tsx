@@ -221,7 +221,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       heroPose: 'idle',
       heroPoseTimer: 0,
       heroTrailTimer: 0,
-      heroTrailColor: new THREE.Color('#fde68a'),
+      heroTrailColor: new THREE.Color('#22d3ee'),
       lastSlashIdx: -1,
       enemies: [],
       leaderArchetype: null,
@@ -241,8 +241,39 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       width: 960,
       height: 360,
       reducedMotion: false,
-      activeColor: '#f59e0b',
+      activeColor: '#22d3ee',
     });
+
+    // Spawn sleek translucent Shadow Knight silhouette ghost afterimage on dashes/strikes
+    const spawnAfterimage = (x: number, y: number, colorHex: string) => {
+      const w = worldRef.current;
+      if (!w.scene || w.reducedMotion) return;
+      const g = new THREE.Group();
+      g.position.set(x, y + 0.9, -0.18);
+      const col = new THREE.Color(colorHex);
+      const mat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.44,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.38, 5), mat);
+      body.rotation.z = -0.32;
+      body.position.set(-0.08, 0.16, 0);
+      const scarf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.04), mat);
+      scarf.position.set(-0.62, 0.48, 0);
+      scarf.rotation.z = 0.25;
+      g.add(body, scarf);
+      w.scene.add(g);
+      w.effects.push({
+        group: g,
+        elapsed: 0,
+        duration: 0.26,
+        kind: 'ghost',
+        baseScale: 1,
+      });
+    };
 
     const spawnSparks = (x: number, y: number, z: number, colorHex: string, color2Hex: string, count: number) => {
       const w = worldRef.current;
@@ -409,14 +440,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         reportTotalHp();
       },
 
-      triggerQuickSlash(color = '#fde68a') {
+      triggerQuickSlash(color = '#22d3ee') {
         const w = worldRef.current;
         const target = w.enemies.find((e) => e.state !== 'ko');
         const c = propsRef.current.combo;
-        const auraHex = c >= 28 ? '#f43f5e' : c >= 18 ? '#f59e0b' : c >= 10 ? '#38bdf8' : color;
+        const auraHex = c >= 28 ? '#f43f5e' : c >= 18 ? '#a855f7' : c >= 10 ? '#38bdf8' : color === '#fde68a' ? '#22d3ee' : color;
         w.activeColor = auraHex;
         w.heroTrailColor.set(auraHex);
 
+        const prevX = w.heroX;
         let idx = Math.floor(Math.random() * SLASH_COMBOS.length);
         if (idx === w.lastSlashIdx) idx = (idx + 1) % SLASH_COMBOS.length;
         w.lastSlashIdx = idx;
@@ -427,21 +459,21 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         w.heroTrailTimer = 0.26;
 
         if (target) {
-          // True blade-tip clash range in 3D space!
-          const clashDist = target.archetype.kind === 'boss' ? 2.1 : 1.85;
+          const clashDist = target.archetype.kind === 'boss' ? 2.45 : 2.05;
           const desiredX = Math.max(w.heroHomeX, target.x - clashDist);
           w.heroX += (desiredX - w.heroX) * 0.65;
           w.heroTargetX = desiredX;
+          if (Math.abs(w.heroX - prevX) > 0.22) spawnAfterimage(prevX, w.heroY, auraHex);
 
-          target.fighter.hurtFlash = Math.max(target.fighter.hurtFlash, 0.35);
+          target.fighter.hurtFlash = Math.max(target.fighter.hurtFlash, 0.38);
           target.knockX = Math.min(0.65, target.knockX + 0.14);
           if (w.hero) {
             getBladeTipWorld(w.hero, _v3);
-            spawnSparks(_v3.x, _v3.y, _v3.z, color, '#f59e0b', 9);
+            spawnSparks(_v3.x, _v3.y, _v3.z, auraHex, '#ffffff', 12);
           } else {
-            spawnSparks(target.x - 0.3, 1.35, target.z, color, '#f59e0b', 9);
+            spawnSparks(target.x - 0.3, 1.35, target.z, auraHex, '#ffffff', 12);
           }
-          w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.06);
+          w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : 0.065);
         }
       },
 
@@ -452,18 +484,19 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
 
         w.activeColor = move.color;
         w.heroTrailColor.set(move.color);
+        spawnAfterimage(w.heroX, w.heroY, move.color);
         const strike = getStrikePoses(move);
         if (w.hero) snapFighterStrike3D(w.hero, strike.from, strike.to);
         w.heroPose = strike.to;
         w.heroPoseTimer = Math.max(0.36, move.duration * 0.78);
         w.heroTrailTimer = Math.max(0.34, move.duration * 0.78);
-        w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : Math.min(0.34, move.shake * 0.018));
-        w.hitstop = Math.max(w.hitstop, w.reducedMotion ? 0 : Math.min(0.08, move.hitstop));
+        w.shakeMag = Math.max(w.shakeMag, w.reducedMotion ? 0 : Math.min(0.36, move.shake * 0.019));
+        w.hitstop = Math.max(w.hitstop, w.reducedMotion ? 0 : Math.min(0.085, move.hitstop));
         if (!w.reducedMotion) {
-          w.camZoomOffset = Math.max(w.camZoomOffset, tierLabel === 'rare' ? 1.55 : isHigh ? 1.05 : 0.45);
+          w.camZoomOffset = Math.max(w.camZoomOffset, tierLabel === 'rare' ? 1.65 : isHigh ? 1.15 : 0.48);
         }
 
-        const clashDist = target?.archetype.kind === 'boss' ? 2.1 : 1.85;
+        const clashDist = target?.archetype.kind === 'boss' ? 2.45 : 2.05;
         const tx = target ? target.x : 1.6;
         const tz = target ? target.z : 0;
 
@@ -472,21 +505,22 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist + 0.15);
             break;
           case 'blink':
+            spawnAfterimage(w.heroX + 0.9, w.heroY, move.secondaryColor);
             w.heroX = tx - clashDist * 0.9;
             w.heroTargetX = Math.min(4.6, tx + clashDist * 0.95);
             break;
           case 'leap':
           case 'vault':
             w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist * 0.85);
-            w.heroVy = move.motion === 'vault' ? 6.8 : 5.6;
+            w.heroVy = move.motion === 'vault' ? 7.2 : 5.9;
             break;
           case 'spin':
             w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist * 0.85);
-            w.heroVy = 3.2;
+            w.heroVy = 3.4;
             break;
           case 'backflip':
             w.heroTargetX = Math.max(-3.6, w.heroHomeX - 0.8);
-            w.heroVy = 4.6;
+            w.heroVy = 4.9;
             break;
           default:
             w.heroTargetX = Math.max(w.heroHomeX, tx - clashDist);
@@ -619,10 +653,11 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
 
       const scene = new THREE.Scene();
 
-      // Mandatory studio RoomEnvironment reflection so metals/blades gleam realistically
+      // Studio RoomEnvironment kept low (0.24) so Shadow Knight armor stays pitch-black obsidian silhouette while wet stone & blades still catch crisp reflections!
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
       scene.environment = roomTex;
+      scene.environmentIntensity = 0.24;
       pmrem.dispose();
 
       const rect = mount.getBoundingClientRect();
@@ -630,9 +665,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       w.height = Math.max(180, rect.height);
       renderer.setSize(w.width, w.height, false);
 
-      const camera = new THREE.PerspectiveCamera(36, w.width / w.height, 0.2, 95);
-      camera.position.set(0.2, 2.35, 9.2);
-      camera.lookAt(0.2, 1.35, 0);
+      const camera = new THREE.PerspectiveCamera(36, w.width / w.height, 0.2, 98);
+      camera.position.set(0.2, 2.02, 9.8);
+      camera.lookAt(0.2, 1.48, 0);
 
       // 3-point + dramatic rim studio lighting rig (Tekken/Shadow Fight contrast)
       const theme = getArenaTheme3D(propsRef.current.stage);
@@ -960,9 +995,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                 fx.elapsed += dt;
                 const t = Math.min(1, fx.elapsed / fx.duration);
                 const fade = 1 - t * t;
-                if (fx.kind === 'arc' || fx.kind === 'wave') {
-                  fx.group.scale.setScalar(fx.baseScale * (0.85 + t * 0.55));
-                  fx.group.rotation.z += dt * 4.5;
+                if (fx.kind === 'arc') {
+                  fx.group.scale.setScalar(fx.baseScale * (0.85 + t * 0.62));
+                  fx.group.rotation.z += dt * 3.8;
+                } else if (fx.kind === 'wave') {
+                  fx.group.scale.setScalar(fx.baseScale * (0.88 + t * 0.45));
+                  fx.group.position.x -= dt * 2.2;
+                } else if (fx.kind === 'ghost') {
+                  fx.group.position.x -= dt * 0.9;
+                  fx.group.scale.setScalar(1 + t * 0.08);
                 } else if (fx.kind === 'ring') {
                   fx.group.scale.setScalar(fx.baseScale * (0.7 + t * 1.45));
                   fx.group.rotation.y += dt * 7;
@@ -1030,9 +1071,16 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               }
               wm.instanceMatrix.needsUpdate = true;
 
-              // Subtle flickering lantern lights
+              // Drift luminous low mist bands softly across the horizon
+              for (let i = 0; i < w.envSet.mistLayers.length; i++) {
+                const ml = w.envSet.mistLayers[i];
+                ml.position.x -= dt * (0.45 + (i % 2) * 0.28);
+                if (ml.position.x < -22) ml.position.x += 44;
+              }
+
+              // Subtle flickering brazier glow
               for (let i = 0; i < w.envSet.lanternLights.length; i++) {
-                w.envSet.lanternLights[i].intensity = 3.5 + Math.sin(w.time * 7.2 + i * 2.1) * 0.45;
+                w.envSet.lanternLights[i].intensity = 3.0 + Math.sin(w.time * 7.2 + i * 2.1) * 0.45;
               }
             }
 
@@ -1047,15 +1095,15 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             });
             updatePopupDOM();
 
-            // Dynamic Tekken camera tracking clash midpoint + zoom punch + shake
+            // Dynamic Shadow Knight side-scrolling silhouette camera framing the Moon & gothic skyline
             const focusX = activeDuelist ? (w.heroX + activeDuelist.x) * 0.5 : w.heroX + 1.0;
             w.camTargetX = THREE.MathUtils.damp(w.camTargetX, THREE.MathUtils.clamp(focusX, -1.5, 2.2), 5, dt);
             w.camZoomOffset = THREE.MathUtils.damp(w.camZoomOffset, 0, 4.5, dt);
             w.shakeMag = Math.max(0, w.shakeMag - dt * 0.85);
             const sx = w.shakeMag > 0.005 ? (Math.random() - 0.5) * w.shakeMag * 2 : 0;
             const sy = w.shakeMag > 0.005 ? (Math.random() - 0.5) * w.shakeMag * 1.4 : 0;
-            camera.position.set(w.camTargetX + sx, 2.25 - w.camZoomOffset * 0.14 + sy, 9.0 - w.camZoomOffset);
-            camera.lookAt(w.camTargetX, 1.32, 0);
+            camera.position.set(w.camTargetX + sx, 2.02 - w.camZoomOffset * 0.1 + sy, 9.8 - w.camZoomOffset);
+            camera.lookAt(w.camTargetX, 1.48, 0);
           }
         }
 
