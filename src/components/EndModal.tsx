@@ -20,7 +20,7 @@ export function EndModal({summary, onPlayAgain, onOpenMenu}: EndModalProps) {
           </h2>
           <p className="text-xs text-[#f5f2eb]/65 mt-0.5">
             Wave {summary.waveReached} · {summary.enemiesDefeated} defeated ·{' '}
-            {summary.durationSec}s
+            {summary.damageTaken === 0 ? 'Flawless (0 DMG)' : `${summary.damageTaken} DMG taken`}
           </p>
         </div>
 
@@ -29,8 +29,8 @@ export function EndModal({summary, onPlayAgain, onOpenMenu}: EndModalProps) {
             {label: 'WPM', value: String(summary.wpm)},
             {label: 'Accuracy', value: `${summary.accuracy}%`},
             {label: 'Max Combo', value: String(summary.maxCombo)},
-            {label: 'Score', value: summary.score.toLocaleString()},
-            {label: 'Moves Used', value: String(summary.movesUsed)},
+            {label: 'Flawless Words', value: String(summary.flawlessWords)},
+            {label: 'Parries', value: String(summary.parries)},
             {label: 'New Moves', value: `+${summary.newMovesUnlocked}`},
           ].map((item) => (
             <div

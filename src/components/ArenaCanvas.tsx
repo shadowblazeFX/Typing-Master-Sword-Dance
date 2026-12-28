@@ -5,6 +5,7 @@ import {
   Afterimage,
   ArenaAmbient,
   EnemyArchetype,
+  EnemyAttackVfx,
   FloatingText,
   Particle,
   StageConfig,
@@ -14,7 +15,11 @@ import {createAmbientPool, QuickSlashRibbon, renderArena} from '../game/renderer
 import {preloadAllGameSprites} from '../game/sprites';
 
 export interface ArenaHandle {
-  triggerStrike: (move: SwordMove, damage: number, isFinisher: boolean) => boolean;
+  triggerStrike: (
+    move: SwordMove,
+    damage: number,
+    tierLabel: 'normal' | 'flawless_special' | 'rare'
+  ) => {defeated: boolean; parried: boolean};
   triggerQuickSlash: (color?: string) => void;
   spawnEnemy: (archetype: EnemyArchetype, hpMultiplier?: number) => void;
   clearEnemies: () => void;
@@ -39,11 +44,21 @@ interface ArenaCanvasProps {
   lastMoveName: string;
   lastMoveStyle: string;
   lastMoveKey: number;
+  lastMoveRare: boolean;
+  achievementToast: {title: string; description: string; key: number} | null;
   showHud: boolean;
   onPlayerDamaged: (damage: number) => void;
   onEnemyDefeated: (archetype: EnemyArchetype) => void;
   onEnemyHpChange: (hp: number, maxHp: number) => void;
 }
+
+const SLASH_KINDS: QuickSlashRibbon['kind'][] = ['blade', 'arc', 'cross', 'thrust'];
+const ENEMY_ATTACK_STYLES: ActiveEnemy['attackStyle'][] = [
+  'lunge',
+  'leap_slam',
+  'spin_slash',
+  'wave',
+];
 
 export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
   function ArenaCanvas(props, ref) {
@@ -78,6 +93,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       screenFlashColor: string;
       enemies: ActiveEnemy[];
       vfxList: ActiveVfx[];
+      enemyAttackVfx: EnemyAttackVfx[];
       quickSlashes: QuickSlashRibbon[];
       particles: Particle[];
       floatingTexts: FloatingText[];
@@ -86,7 +102,6 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       nextUid: number;
       reducedMotion: boolean;
       afterimageTick: number;
-      slashToggle: number;
     }>({
       width: 960,
       height: 360,
@@ -113,6 +128,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       screenFlashColor: '#f59e0b',
       enemies: [],
       vfxList: [],
+      enemyAttackVfx: [],
       quickSlashes: [],
       particles: [],
       floatingTexts: [],
@@ -121,10 +137,8 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       nextUid: 1,
       reducedMotion: false,
       afterimageTick: 0,
-      slashToggle: 0,
     });
 
-    // Preload background stage art + chroma-keyed PC-game character sprites
     useEffect(() => {
       preloadAllGameSprites();
       const img = new Image();
@@ -151,45 +165,47 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       const sim = simRef.current;
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const speed = 90 + Math.random() * 260;
+        const speed = shape === 'dust' ? 45 + Math.random() * 110 : 100 + Math.random() * 290;
         sim.particles.push({
           x,
           y,
           vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed - 60,
-          size: 3 + Math.random() * 4.5,
-          color: i % 2 === 0 ? color : secondary,
-          alpha: 1,
-          life: 0.35 + Math.random() * 0.4,
-          maxLife: 0.75,
-          gravity: shape === 'petal' ? 45 : 340,
+          vy: shape === 'dust' ? -25 - Math.random() * 45 : Math.sin(ang) * speed - 65,
+          size: shape === 'dust' ? 6 + Math.random() * 8 : 3 + Math.random() * 4.5,
+          color: shape === 'dust' ? 'rgba(203, 213, 225, 0.55)' : i % 2 === 0 ? color : secondary,
+          alpha: shape === 'dust' ? 0.45 : 1,
+          life: shape === 'dust' ? 0.38 : 0.35 + Math.random() * 0.4,
+          maxLife: shape === 'dust' ? 0.38 : 0.75,
+          gravity: shape === 'petal' ? 45 : shape === 'dust' ? -20 : 340,
           shape,
           rotation: ang,
           vRot: (Math.random() - 0.5) * 10,
         });
       }
-      sim.particles.push({
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        size: 16,
-        color,
-        alpha: 0.85,
-        life: 0.28,
-        maxLife: 0.28,
-        gravity: 0,
-        shape: 'ring',
-        rotation: 0,
-        vRot: 0,
-      });
+      if (shape !== 'dust') {
+        sim.particles.push({
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          size: 16,
+          color,
+          alpha: 0.85,
+          life: 0.28,
+          maxLife: 0.28,
+          gravity: 0,
+          shape: 'ring',
+          rotation: 0,
+          vRot: 0,
+        });
+      }
     };
 
     const spawnFloating = (x: number, y: number, text: string, color: string, scale = 1) => {
       simRef.current.floatingTexts.push({
         x,
         y,
-        vy: -58,
+        vy: -62,
         text,
         color,
         life: 0.85,
@@ -203,6 +219,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         const sim = simRef.current;
         sim.enemies = [];
         sim.vfxList = [];
+        sim.enemyAttackVfx = [];
         sim.quickSlashes = [];
         sim.particles = [];
         sim.floatingTexts = [];
@@ -227,133 +244,149 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       spawnEnemy(archetype: EnemyArchetype, hpMultiplier = 1) {
         const sim = simRef.current;
         const maxHp = Math.round(archetype.maxHp * hpMultiplier);
-        const targetX = sim.width * (archetype.kind === 'boss' ? 0.72 : 0.7);
+        // Tight true-duel spacing so fighters clash in the center of the arena
+        const targetX = sim.width * (archetype.kind === 'boss' ? 0.62 : 0.6);
         sim.enemies = [
           {
             uid: sim.nextUid++,
             archetype,
             hp: maxHp,
             maxHp,
-            x: sim.width + 100,
+            x: sim.width + 110,
             targetX,
+            yOffset: 0,
+            vy: 0,
+            knockbackX: 0,
             state: 'approach',
             stateTimer: 0,
-            attackTimer: archetype.attackInterval,
+            attackTimer: Math.max(2.6, archetype.attackInterval * 0.85),
+            attackStyle: ENEMY_ATTACK_STYLES[0],
             hurtFlash: 0,
             shieldCharges: archetype.id === 'shield_bearer' ? 1 : 0,
+            hasHitDuringAttack: false,
           },
         ];
         propsRef.current.onEnemyHpChange(maxHp, maxHp);
       },
 
-      triggerQuickSlash(color = '#f8fafc') {
+      triggerQuickSlash(color = '#fde68a') {
         const sim = simRef.current;
         const enemy = sim.enemies.find((e) => e.state !== 'dead');
         const groundY = sim.height * 0.87;
-        sim.playerSwordAngle = sim.playerSwordAngle > 0 ? -1.1 : 0.95;
-        sim.playerTargetX = enemy ? Math.min(enemy.x - 108, sim.width * 0.56) : sim.playerHomeX + 82;
-        sim.playerLean = 0.28;
-        sim.motionTimer = 0.17;
-        sim.playerActiveColor = color;
-        sim.slashToggle = (sim.slashToggle + 1) % 3;
+        const enemyX = enemy ? enemy.x + enemy.knockbackX : sim.width * 0.62;
+        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 105 : 74);
 
-        const targetX = enemy ? enemy.x - 10 : sim.width * 0.65;
-        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 96 : 68);
-        const angle =
-          sim.slashToggle === 0 ? -0.62 : sim.slashToggle === 1 ? 0.58 : -0.14;
+        // Close directly into REAL melee blade contact right beside enemy!
+        const meleeX = Math.max(sim.playerHomeX, enemyX - 64);
+        sim.playerX += (meleeX - sim.playerX) * 0.65;
+        sim.playerTargetX = meleeX;
+        sim.playerLean = 0.34;
+        sim.motionTimer = 0.2;
+        sim.playerActiveColor = color;
+
+        // Randomized slash style & angle on every keystroke so no two slashes look identical!
+        const kind = SLASH_KINDS[Math.floor(Math.random() * SLASH_KINDS.length)];
+        const angle = (Math.random() - 0.5) * 1.9;
         sim.quickSlashes.push({
-          x: targetX + (Math.random() - 0.5) * 44,
-          y: targetY + (Math.random() - 0.5) * 40,
+          x: enemyX + (Math.random() - 0.5) * 32,
+          y: targetY + (Math.random() - 0.5) * 38,
           angle,
-          length: 120 + Math.random() * 55,
+          length: 128 + Math.random() * 64,
           color,
-          life: 0.2,
-          maxLife: 0.2,
+          life: 0.22,
+          maxLife: 0.22,
+          kind,
         });
+
         if (enemy) {
-          spawnSparks(targetX, targetY, color, '#f59e0b', 6, 'spark');
+          enemy.hurtFlash = Math.max(enemy.hurtFlash, 0.12);
+          enemy.knockbackX = Math.min(34, enemy.knockbackX + 7);
+          spawnSparks(enemyX - 8, targetY, color, '#f59e0b', 7, 'spark');
+          spawnSparks(sim.playerX, groundY - 6, '#e2e8f0', '#cbd5e1', 2, 'dust');
         }
       },
 
-      triggerStrike(move: SwordMove, damage: number, isFinisher: boolean): boolean {
+      triggerStrike(move: SwordMove, damage: number, tierLabel): {defeated: boolean; parried: boolean} {
         const sim = simRef.current;
         const enemy = sim.enemies.find((e) => e.state !== 'dead');
-        const groundY = sim.height * 0.84;
-        const targetX = enemy ? enemy.x : sim.width * 0.68;
-        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 88 : 58);
+        const groundY = sim.height * 0.87;
+        const targetX = enemy ? enemy.x + enemy.knockbackX : sim.width * 0.62;
+        const targetY = groundY - (enemy?.archetype.kind === 'boss' ? 105 : 74);
+        const isHigh = tierLabel === 'flawless_special' || tierLabel === 'rare' || move.tier >= 5;
 
         sim.playerActiveColor = move.color;
         sim.playerPose = move.motion;
         sim.motionTimer = move.duration;
         sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : move.shake);
         sim.hitstop = Math.max(sim.hitstop, sim.reducedMotion ? 0 : move.hitstop);
+
         if (!sim.reducedMotion) {
           sim.cameraZoom = Math.max(
             sim.cameraZoom,
-            isFinisher || move.tier >= 5 ? 1.075 : move.tier >= 3 ? 1.038 : 1.018
+            tierLabel === 'rare' ? 1.11 : isHigh ? 1.075 : move.tier >= 3 ? 1.04 : 1.022
           );
-          if (move.motion === 'dash' || move.motion === 'blink' || isFinisher) {
-            sim.speedLines = isFinisher ? 1.0 : 0.65;
+          if (move.motion === 'dash' || move.motion === 'blink' || isHigh) {
+            sim.speedLines = tierLabel === 'rare' ? 1.0 : 0.78;
           }
         }
 
-        // Motion choreography across all 8 styles
+        // True melee contact & cross-through motion choreography!
         switch (move.motion) {
           case 'dash':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 96);
-            sim.playerLean = 0.34;
+            sim.playerX = Math.max(sim.playerHomeX, targetX - 88);
+            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 42);
+            sim.playerLean = 0.42;
+            spawnSparks(sim.playerX, groundY - 6, '#e2e8f0', '#cbd5e1', 5, 'dust');
             break;
           case 'blink':
             sim.afterimages.push({
               x: sim.playerX,
               y: groundY,
               pose: 'dash',
-              alpha: 0.9,
+              alpha: 0.95,
               color: move.color,
-              lean: 0.3,
+              lean: 0.35,
             });
-            sim.playerX = Math.max(sim.playerHomeX, targetX - 110);
-            sim.playerTargetX = Math.min(sim.width * 0.78, targetX + 75);
-            sim.playerLean = 0.4;
+            // Slice cleanly RIGHT THROUGH the enemy to the far side!
+            sim.playerX = targetX - 65;
+            sim.playerTargetX = Math.min(sim.width * 0.86, targetX + 86);
+            sim.playerLean = 0.44;
             break;
           case 'leap':
           case 'vault':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 75);
-            sim.playerVy = move.motion === 'vault' ? 420 : 340;
-            sim.playerLean = 0.22;
+            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 40);
+            sim.playerVy = move.motion === 'vault' ? 430 : 350;
+            sim.playerLean = 0.28;
             break;
           case 'spin':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 88);
+            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 44);
             sim.playerSpinTimer = 0.38;
-            sim.playerVy = 190;
+            sim.playerVy = 210;
             break;
           case 'backflip':
-            sim.playerTargetX = Math.max(sim.width * 0.14, sim.playerHomeX - 45);
-            sim.playerVy = 270;
+            sim.playerX = Math.max(sim.playerHomeX, targetX - 58);
+            sim.playerTargetX = Math.max(sim.width * 0.16, sim.playerHomeX - 28);
+            sim.playerVy = 285;
             sim.playerSpinTimer = 0.32;
             sim.playerLean = -0.25;
             break;
           case 'glide':
           case 'stance':
-            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 125);
-            sim.playerLean = 0.18;
+            sim.playerTargetX = Math.max(sim.playerHomeX, targetX - 52);
+            sim.playerLean = 0.26;
             break;
         }
 
-        sim.playerSwordAngle = -1.25;
-        sim.playerSwordTarget = 0.85;
-
-        if (isFinisher || move.tier >= 5) {
-          sim.screenFlash = 0.95;
+        if (isHigh) {
+          sim.screenFlash = tierLabel === 'rare' ? 1.0 : 0.72;
           sim.screenFlashColor = move.secondaryColor;
         }
 
-        // Spawn VFX
         sim.vfxList.push({
           id: sim.nextUid++,
           move,
           x: sim.playerX,
-          y: groundY - 56,
+          y: targetY,
           targetX,
           targetY,
           elapsed: 0,
@@ -367,49 +400,65 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           targetY,
           move.color,
           move.secondaryColor,
-          isFinisher ? 22 : 12,
+          isHigh ? 26 : 14,
           move.pattern === 'petal_storm' ? 'petal' : 'spark'
         );
+        spawnSparks(targetX, groundY - 4, '#e2e8f0', '#94a3b8', 5, 'dust');
 
-        if (!enemy) return false;
+        if (!enemy) return {defeated: false, parried: false};
 
-        // Interrupt enemy telegraph if hit with strong strike!
-        if (enemy.state === 'telegraph' && (isFinisher || damage >= 26)) {
+        let parried = false;
+        let finalDamage = damage;
+
+        // True Fighting-Game Parry! Striking during enemy telegraph interrupts & stuns!
+        if (enemy.state === 'telegraph' || (enemy.state === 'attack' && !enemy.hasHitDuringAttack)) {
+          parried = true;
+          finalDamage = Math.round(damage * 1.45);
           enemy.state = 'hurt';
-          enemy.stateTimer = 0.35;
-          enemy.attackTimer = Math.max(enemy.attackTimer, 1.4);
-          spawnFloating(enemy.x, targetY - 68, 'PARRY!', '#fde047', 1.15);
+          enemy.stateTimer = 0.85;
+          enemy.yOffset = 0;
+          enemy.vy = 0;
+          enemy.attackTimer = Math.max(2.4, enemy.archetype.attackInterval * 0.9);
+          enemy.knockbackX = Math.min(72, enemy.knockbackX + 46);
+          spawnSparks(targetX - 18, targetY, '#fde047', '#ffffff', 20, 'spark');
+          spawnFloating(targetX, targetY - 76, 'PARRY! +45%', '#fde047', 1.28);
+        } else {
+          // Physical knockback push on every hit!
+          enemy.knockbackX = Math.min(58, enemy.knockbackX + (isHigh ? 34 : 20));
         }
 
-        enemy.hp = Math.max(0, enemy.hp - damage);
-        enemy.hurtFlash = 0.22;
+        enemy.hp = Math.max(0, enemy.hp - finalDamage);
+        enemy.hurtFlash = 0.24;
+        const dmgColor =
+          tierLabel === 'rare' ? '#fde047' : tierLabel === 'flawless_special' ? '#f59e0b' : move.color;
         spawnFloating(
-          enemy.x + (Math.random() - 0.5) * 28,
-          targetY - 34,
-          `-${damage}`,
-          isFinisher ? '#f59e0b' : move.color,
-          isFinisher ? 1.35 : 1.05
+          targetX + (Math.random() - 0.5) * 28,
+          targetY - 38,
+          `-${finalDamage}${tierLabel === 'rare' ? '!' : ''}`,
+          dmgColor,
+          tierLabel === 'rare' ? 1.48 : isHigh ? 1.28 : 1.05
         );
         propsRef.current.onEnemyHpChange(enemy.hp, enemy.maxHp);
 
         if (enemy.hp <= 0) {
           enemy.state = 'dead';
+          sim.screenFlash = 0.95;
+          sim.screenFlashColor = '#fde047';
           spawnSparks(
-            enemy.x,
+            targetX,
             targetY,
             move.color,
             '#f43f5e',
-            enemy.archetype.kind === 'boss' ? 42 : 20,
+            enemy.archetype.kind === 'boss' ? 48 : 24,
             'spark'
           );
           propsRef.current.onEnemyDefeated(enemy.archetype);
-          return true;
+          return {defeated: true, parried};
         }
-        return false;
+        return {defeated: false, parried};
       },
     }));
 
-    // Main DPR-aware animation loop
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -431,14 +480,14 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
         canvas.width = Math.round(sim.width * dpr);
         canvas.height = Math.round(sim.height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        sim.playerHomeX = sim.width * 0.24;
+        sim.playerHomeX = sim.width * 0.34;
         if (sim.motionTimer <= 0) {
           sim.playerTargetX = sim.playerHomeX;
           sim.playerX = sim.playerHomeX;
         }
         for (const e of sim.enemies) {
-          e.targetX = sim.width * (e.archetype.kind === 'boss' ? 0.72 : 0.7);
-          if (e.state !== 'approach') e.x = e.targetX;
+          e.targetX = sim.width * (e.archetype.kind === 'boss' ? 0.62 : 0.6);
+          if (e.state === 'idle') e.x = e.targetX;
         }
         if (sim.ambient.length === 0) {
           sim.ambient = createAmbientPool(propsRef.current.stage, sim.width, sim.height);
@@ -454,7 +503,6 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       const tick = (ts: number) => {
         const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
         lastTs = ts;
-
         const p = propsRef.current;
 
         if (!p.paused) {
@@ -464,9 +512,10 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             sim.hitstop = Math.max(0, sim.hitstop - rawDt);
           } else {
             const dt = rawDt;
+            const groundY = sim.height * 0.87;
 
             // Player motion & recovery
-            sim.playerX += (sim.playerTargetX - sim.playerX) * Math.min(1, dt * 11);
+            sim.playerX += (sim.playerTargetX - sim.playerX) * Math.min(1, dt * 13);
             sim.playerSwordAngle +=
               (sim.playerSwordTarget - sim.playerSwordAngle) * Math.min(1, dt * 12);
 
@@ -476,6 +525,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               if (sim.playerYOffset <= 0) {
                 sim.playerYOffset = 0;
                 sim.playerVy = 0;
+                spawnSparks(sim.playerX, groundY - 4, '#e2e8f0', '#94a3b8', 4, 'dust');
               }
             }
 
@@ -489,13 +539,13 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             if (sim.motionTimer > 0) {
               sim.motionTimer -= dt;
               sim.afterimageTick += dt;
-              if (sim.afterimageTick > 0.05 && sim.motionTimer > 0.08) {
+              if (sim.afterimageTick > 0.045 && sim.motionTimer > 0.08) {
                 sim.afterimageTick = 0;
                 sim.afterimages.push({
                   x: sim.playerX,
-                  y: sim.height * 0.84,
+                  y: groundY,
                   pose: sim.playerPose,
-                  alpha: 0.75,
+                  alpha: 0.78,
                   color: sim.playerActiveColor,
                   lean: sim.playerLean,
                 });
@@ -513,16 +563,27 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
             sim.playerHurtFlash = Math.max(0, sim.playerHurtFlash - dt * 3);
             sim.screenFlash = Math.max(0, sim.screenFlash - dt * 3.8);
             sim.shakeMag = Math.max(0, sim.shakeMag - dt * 28);
-            sim.cameraZoom = 1 + (sim.cameraZoom - 1) * Math.pow(0.015, dt);
+            sim.cameraZoom = 1 + (sim.cameraZoom - 1) * Math.pow(0.014, dt);
             sim.speedLines = Math.max(0, sim.speedLines - dt * 2.8);
 
-            // Update enemies AI & attacks
+            // Real Fighting-Game Enemy AI: approach -> footwork -> ! COUNTER telegraph -> full attack lunge/leap/spin/wave -> recover!
             for (const enemy of sim.enemies) {
               if (enemy.state === 'dead') continue;
               enemy.hurtFlash = Math.max(0, enemy.hurtFlash - dt * 3);
+              enemy.knockbackX *= Math.pow(0.018, dt);
+
+              if (enemy.yOffset > 0 || enemy.vy > 0) {
+                enemy.yOffset += enemy.vy * dt;
+                enemy.vy -= 1050 * dt;
+                if (enemy.yOffset <= 0) {
+                  enemy.yOffset = 0;
+                  enemy.vy = 0;
+                  spawnSparks(enemy.x, groundY - 4, '#e2e8f0', '#94a3b8', 6, 'dust');
+                }
+              }
 
               if (enemy.state === 'approach') {
-                enemy.x += (enemy.targetX - enemy.x) * Math.min(1, dt * 6);
+                enemy.x += (enemy.targetX - enemy.x) * Math.min(1, dt * 6.5);
                 if (Math.abs(enemy.x - enemy.targetX) < 6) {
                   enemy.x = enemy.targetX;
                   enemy.state = 'idle';
@@ -531,36 +592,66 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                 enemy.stateTimer -= dt;
                 if (enemy.stateTimer <= 0) enemy.state = 'idle';
               } else if (enemy.state === 'idle' && !p.zenMode && p.showHud) {
+                // Subtle fighting-game pacing footwork
+                enemy.x += (enemy.targetX + Math.sin(sim.time * 2.2) * 14 - enemy.x) * Math.min(1, dt * 4);
                 enemy.attackTimer -= dt;
                 if (enemy.attackTimer <= 0) {
                   enemy.state = 'telegraph';
-                  enemy.stateTimer = enemy.archetype.kind === 'boss' ? 1.15 : 1.0;
+                  enemy.attackStyle =
+                    ENEMY_ATTACK_STYLES[Math.floor(Math.random() * ENEMY_ATTACK_STYLES.length)];
+                  enemy.stateTimer = enemy.archetype.kind === 'boss' ? 1.25 : 1.1;
+                  enemy.hasHitDuringAttack = false;
+                  // Pull back wind-up stance
+                  enemy.knockbackX = 16;
                 }
               } else if (enemy.state === 'telegraph') {
                 enemy.stateTimer -= dt;
                 if (enemy.stateTimer <= 0) {
                   enemy.state = 'attack';
-                  enemy.stateTimer = 0.28;
-                  enemy.x = Math.max(sim.playerHomeX + 85, enemy.targetX - 120);
-                  sim.playerHurtFlash = 0.85;
-                  sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : 9);
-                  spawnSparks(
-                    sim.playerX + 18,
-                    sim.height * 0.84 - 52,
-                    '#f43f5e',
-                    '#fb923c',
-                    10
-                  );
+                  enemy.stateTimer = enemy.attackStyle === 'leap_slam' ? 0.56 : 0.42;
+                  if (enemy.attackStyle === 'leap_slam') {
+                    enemy.vy = 340;
+                  }
+                  spawnSparks(enemy.x, groundY - 4, '#f43f5e', '#cbd5e1', 5, 'dust');
+                }
+              } else if (enemy.state === 'attack') {
+                enemy.stateTimer -= dt;
+                const impactX = sim.playerX + 54;
+                enemy.x += (impactX - enemy.x) * Math.min(1, dt * 15);
+
+                // Strike connects right at player's body with full enemy slash VFX & knockback!
+                if (!enemy.hasHitDuringAttack && (Math.abs(enemy.x - impactX) < 42 || enemy.stateTimer < 0.22)) {
+                  enemy.hasHitDuringAttack = true;
+                  const hitY = groundY - 78;
+                  sim.enemyAttackVfx.push({
+                    x: sim.playerX + 14,
+                    y: hitY,
+                    color: '#ef4444',
+                    accent: enemy.archetype.accentColor,
+                    angle: enemy.attackStyle === 'lunge' ? 0.45 : -0.5,
+                    elapsed: 0,
+                    duration: 0.36,
+                    style: enemy.attackStyle,
+                  });
+                  sim.playerHurtFlash = 0.9;
+                  sim.playerX = Math.max(sim.width * 0.12, sim.playerX - 38);
+                  sim.shakeMag = Math.max(sim.shakeMag, sim.reducedMotion ? 0 : 12);
+                  spawnSparks(sim.playerX + 16, hitY, '#f43f5e', '#fb923c', 16, 'spark');
                   spawnFloating(
                     sim.playerX,
-                    sim.height * 0.84 - 92,
+                    hitY - 56,
                     `-${enemy.archetype.attackDamage}`,
                     '#fb7185',
-                    1.15
+                    1.22
                   );
                   p.onPlayerDamaged(enemy.archetype.attackDamage);
                 }
-              } else if (enemy.state === 'attack') {
+
+                if (enemy.stateTimer <= 0) {
+                  enemy.state = 'recover';
+                  enemy.stateTimer = 0.4;
+                }
+              } else if (enemy.state === 'recover') {
                 enemy.stateTimer -= dt;
                 enemy.x += (enemy.targetX - enemy.x) * Math.min(1, dt * 9);
                 if (enemy.stateTimer <= 0) {
@@ -570,8 +661,12 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               }
             }
 
-            // Update VFX, quick slash ribbons, particles, floating texts, afterimages
             sim.vfxList = sim.vfxList.filter((v) => {
+              v.elapsed += dt;
+              return v.elapsed < v.duration;
+            });
+
+            sim.enemyAttackVfx = sim.enemyAttackVfx.filter((v) => {
               v.elapsed += dt;
               return v.elapsed < v.duration;
             });
@@ -602,7 +697,6 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               return ft.life > 0;
             });
 
-            // Ambient weather
             for (const a of sim.ambient) {
               a.x += a.vx * dt;
               a.y += a.vy * dt;
@@ -633,6 +727,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           playerPose: sim.playerPose,
           enemies: sim.enemies,
           vfxList: sim.vfxList,
+          enemyAttackVfx: sim.enemyAttackVfx,
           quickSlashes: sim.quickSlashes,
           particles: sim.particles,
           floatingTexts: sim.floatingTexts,
@@ -668,10 +763,9 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
       <div className="relative w-full h-full overflow-hidden bg-[#0a0d12]">
         <canvas ref={canvasRef} className="block w-full h-full" />
 
-        {/* Clean unobtrusive in-arena combat meters (ZERO buttons here — only 2 buttons exist at top corners) */}
+        {/* Minimal in-arena vitals strip — zero extra buttons */}
         {props.showHud && (
           <div className="pointer-events-none absolute top-0 left-0 right-0 pt-safe px-16 sm:px-20 flex items-start justify-between gap-4">
-            {/* Player vitals */}
             <div className="flex flex-col gap-1 w-[34%] max-w-[230px]">
               <div className="flex items-baseline justify-between text-[11px] font-semibold tracking-wide text-[#f5f2eb]/90">
                 <span>Swordsman</span>
@@ -685,7 +779,7 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
                   style={{transform: `scaleX(${props.zenMode ? 1 : playerPct / 100})`}}
                 />
               </div>
-              <div className="flex items-center gap-2 text-[10px] text-[#f5f2eb]/70 font-mono-typing">
+              <div className="flex items-center gap-2 text-[10px] text-[#f5f2eb]/75 font-mono-typing">
                 <span>{props.modeLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>Wave {props.wave}</span>
@@ -694,7 +788,6 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               </div>
             </div>
 
-            {/* Center Combo readout */}
             {props.combo >= 2 && (
               <div className="flex flex-col items-center leading-none pt-0.5">
                 <span className="font-display text-xl sm:text-2xl font-bold text-[#f59e0b] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
@@ -706,7 +799,6 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
               </div>
             )}
 
-            {/* Enemy / Boss vitals */}
             <div className="flex flex-col gap-1 w-[34%] max-w-[250px] items-end">
               <div className="flex items-baseline justify-between w-full text-[11px] font-semibold tracking-wide text-[#f5f2eb]/90 gap-2">
                 <span className="font-mono-typing text-[#fb7185] shrink-0">
@@ -735,14 +827,30 @@ export const ArenaCanvas = React.forwardRef<ArenaHandle, ArenaCanvasProps>(
           </div>
         )}
 
+        {/* Achievement Toast */}
+        {props.achievementToast && (
+          <div
+            key={props.achievementToast.key}
+            className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 px-4 py-1.5 rounded-lg bg-[#0f141c]/90 border border-[#f59e0b]/70 shadow-xl text-center"
+          >
+            <div className="text-[10px] uppercase tracking-[0.14em] text-[#f59e0b] font-semibold">
+              Achievement Unlocked · {props.achievementToast.title}
+            </div>
+          </div>
+        )}
+
         {/* Transient Move Callout Banner */}
         {props.showHud && props.lastMoveName && (
           <div
             key={props.lastMoveKey}
             className="pointer-events-none absolute left-1/2 bottom-3 animate-callout text-center"
           >
-            <div className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5f2eb] drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] whitespace-nowrap">
-              {props.lastMoveName}
+            <div
+              className={`font-display text-sm sm:text-base font-bold tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] whitespace-nowrap ${
+                props.lastMoveRare ? 'text-[#fde047]' : 'text-[#f5f2eb]'
+              }`}
+            >
+              {props.lastMoveRare ? `RARE · ${props.lastMoveName}` : props.lastMoveName}
             </div>
             <div className="text-[10px] text-[#f59e0b] tracking-[0.14em] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               {props.lastMoveStyle}

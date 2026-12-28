@@ -20,7 +20,11 @@ export const DEFAULT_PROFILE: PlayerProfile = {
     totalDefeated: 0,
     bossesDefeated: 0,
     totalCharsTyped: 0,
+    totalParries: 0,
+    flawlessBosses: 0,
+    rareMovesUsed: 0,
     unlockedMoves: [1, 2, 3],
+    unlockedAchievements: [],
     completedLessons: [],
     weakKeys: {},
   },
@@ -42,6 +46,9 @@ export function loadProfile(): PlayerProfile {
         unlockedMoves: Array.isArray(parsed.stats?.unlockedMoves)
           ? parsed.stats.unlockedMoves
           : DEFAULT_PROFILE.stats.unlockedMoves,
+        unlockedAchievements: Array.isArray(parsed.stats?.unlockedAchievements)
+          ? parsed.stats.unlockedAchievements
+          : [],
         completedLessons: Array.isArray(parsed.stats?.completedLessons)
           ? parsed.stats.completedLessons
           : [],

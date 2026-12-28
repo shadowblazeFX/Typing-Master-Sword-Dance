@@ -45,9 +45,9 @@
 
 ## Section 2 [AUTO-UPDATE]
 
-- **Current Version**: `v1.1.0` (120 Moves + 22 VFX + PC-Game Sprites + Monkeytype Lines)
-- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.1.0`
-- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.1.0.apk`)
+- **Current Version**: `v1.2.0` (True-Contact Combat + Fighting-Game Enemy AI + Rare Moves + Achievements + Single-Line 2x Deck)
+- **Target Release Link**: `https://github.com/shadowblazeFX/Typing-Master-Sword-Dance/releases/tag/v1.2.0`
+- **APK Workflow**: `.github/workflows/release-apk-v1.yml` (generates `TypingMaster-SwordDance-v1.2.0.apk`)
 
 ### File Map (Read ONLY Needed Files)
 - `index.html` — Entry HTML, mobile landscape viewport, fonts (`Cinzel`, `Plus Jakarta Sans`, `JetBrains Mono`), manifest link.
@@ -56,7 +56,8 @@
 - `src/main.tsx` — React mount + service worker registration.
 - `src/App.tsx` — Game state machine (`TITLE | PLAYING | PAUSED | SUMMARY`), strictly 2 top-corner buttons, continuous Monkeytype stream & word-break move triggers.
 - `src/game/types.ts` — Shared TypeScript interfaces for modes, moves, enemies, arena state, particles, and persisted profile.
-- `src/game/moves.ts` — **120 distinct sword moves** across 6 styles (20 each) mapped to 22 VFX patterns with non-repeating shuffled deck.
+- `src/game/moves.ts` — **120 distinct sword moves** (including Rare Mythic Arts) across 6 styles with 22 VFX patterns & shuffled deck.
+- `src/game/achievements.ts` — 9 persistent achievements (Untouchable, Flawless Slayer boss clear, Campaign Ghost, Steel Precision, Parry Legend, etc.).
 - `src/game/enemies.ts` — 6 Soldier archetypes, 6 Boss Monsters, and 4 painterly arena stage definitions.
 - `src/game/sprites.ts` — Chroma-key + despill + tight-trim PC-game sprite loader with white hit-flash & colored archetype tint caches.
 - `src/game/wordBank.ts` — **3,400 unique real English words** ordered by frequency for clean drills & offline sentence flow.
@@ -102,4 +103,11 @@
   - Expanded sword catalog to **120 distinct moves** (`6 styles × 20`) with a non-repeating shuffled deck so every word feels fresh from the first strike.
   - Upgraded canvas renderer to **22 cinematic VFX patterns** (added `dimension_cut`, `twin_dragon`, `chain_lightning`, `blade_rain`), tapered ink-brush crescents, impact star flares, speed lines, keystroke slash ribbons, and dynamic camera zoom punch.
   - Updated APK workflow to dynamically name release APK artifacts by tag (`TypingMaster-SwordDance-v1.1.0.apk`).
+- **2026-12-28 — v1.2.0 True-Contact Fighting Overhaul + Single-Line 2x Bar + Achievements**:
+  - Fixed melee gap bug: hero now closes directly into clash range / slices cleanly through enemies with real knockback, dust puffs, and white hit-flashes.
+  - Added randomized multi-type quick slashes (`blade`, `arc`, `cross`, `thrust`) at varied angles on every keystroke.
+  - Upgraded enemy combat to full fighting-game cycles (`approach -> footwork -> ! COUNTER telegraph -> lunge/leap_slam/spin_slash/wave attack with crimson VFX -> recover`), parry counter-hits (`+45% DMG` & stagger), and hero pushback.
+  - Added Flawless Word Special moves, 3x flawless-streak **Rare Mythic Arts**, and 9 persisted **Achievements** (`src/game/achievements.ts`) including zero-damage Boss & Campaign clears with toast alerts.
+  - Redesigned `TypingDeck` into a **single-line 2x-tall horizontal scrolling bar** (never wraps to 2 lines).
+  - Fixed Codex preview bug on Title screen and guarded async wave timers with `sessionIdRef`.
 

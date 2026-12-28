@@ -3,6 +3,7 @@ import {
   ActiveVfx,
   Afterimage,
   ArenaAmbient,
+  EnemyAttackVfx,
   FloatingText,
   Particle,
   StageConfig,
@@ -23,6 +24,7 @@ export interface QuickSlashRibbon {
   color: string;
   life: number;
   maxLife: number;
+  kind: 'blade' | 'arc' | 'cross' | 'thrust';
 }
 
 export interface RenderState {
@@ -41,6 +43,7 @@ export interface RenderState {
   playerPose: string;
   enemies: ActiveEnemy[];
   vfxList: ActiveVfx[];
+  enemyAttackVfx: EnemyAttackVfx[];
   quickSlashes: QuickSlashRibbon[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -213,6 +216,11 @@ export function renderArena(ctx: CanvasRenderingContext2D, state: RenderState): 
     drawMoveVfx(ctx, vfx, unit, w, h);
   }
 
+  // 6b. Enemy fighting-game slash / slam / wave VFX
+  for (const evfx of state.enemyAttackVfx) {
+    drawEnemyAttackVfx(ctx, evfx, unit);
+  }
+
   // 7. Combat sparks, petals, rings
   drawParticles(ctx, state.particles);
 
@@ -255,33 +263,70 @@ function drawQuickSlashes(
   for (const r of ribbons) {
     const p = r.life / r.maxLife;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, p * 0.92);
+    ctx.globalAlpha = Math.max(0, p * 0.96);
     ctx.translate(r.x, r.y);
     ctx.rotate(r.angle);
     ctx.shadowColor = r.color;
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 12;
 
-    // Tapered razor blade flash ribbon
-    const half = r.length * 0.5 * unit;
-    const thick = (6.5 * p + 1) * unit;
-    ctx.fillStyle = r.color;
-    ctx.beginPath();
-    ctx.moveTo(-half, 0);
-    ctx.quadraticCurveTo(0, -thick, half, 0);
-    ctx.quadraticCurveTo(0, thick, -half, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(-half * 0.72, 0);
-    ctx.quadraticCurveTo(0, -thick * 0.38, half * 0.72, 0);
-    ctx.quadraticCurveTo(0, thick * 0.38, -half * 0.72, 0);
-    ctx.closePath();
-    ctx.fill();
+    if (r.kind === 'arc') {
+      drawBrushArc(ctx, -18 * unit, 0, (48 + (1 - p) * 28) * unit, -1.25, 1.05, (18 * p + 2) * unit, r.color);
+    } else if (r.kind === 'cross') {
+      const half = r.length * 0.46 * unit;
+      const thick = (6 * p + 1.2) * unit;
+      drawDiagonalBlade(ctx, 0, 0, -0.45, half, thick, r.color);
+      drawDiagonalBlade(ctx, 0, 0, 0.45, half, thick, '#ffffff');
+    } else if (r.kind === 'thrust') {
+      const half = r.length * 0.62 * unit;
+      const thick = (5.2 * p + 1) * unit;
+      drawDiagonalBlade(ctx, 0, 0, 0, half, thick, r.color);
+      drawHitFlare(ctx, half * 0.72, 0, (24 * p + 6) * unit, r.color, p);
+    } else {
+      const half = r.length * 0.52 * unit;
+      const thick = (7.2 * p + 1.2) * unit;
+      drawDiagonalBlade(ctx, 0, 0, 0, half, thick, r.color);
+    }
 
     ctx.restore();
   }
+}
+
+function drawEnemyAttackVfx(
+  ctx: CanvasRenderingContext2D,
+  vfx: EnemyAttackVfx,
+  unit: number
+): void {
+  const t = Math.min(1, vfx.elapsed / vfx.duration);
+  const fade = 1 - t * t;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, fade);
+  ctx.shadowColor = vfx.color;
+  ctx.shadowBlur = 16;
+
+  if (vfx.style === 'leap_slam') {
+    drawBrushArc(ctx, vfx.x + 28 * unit, vfx.y + 16 * unit, (88 + t * 44) * unit, Math.PI * 0.75, Math.PI * 1.9, (30 - t * 20) * unit, vfx.color);
+    ctx.strokeStyle = vfx.accent;
+    ctx.lineWidth = (9 - t * 7) * unit;
+    ctx.beginPath();
+    ctx.ellipse(vfx.x, vfx.y + 52 * unit, (36 + t * 140) * unit, 18 * unit, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (vfx.style === 'spin_slash') {
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = i % 2 === 0 ? vfx.color : vfx.accent;
+      ctx.lineWidth = (9 - t * 6) * unit;
+      ctx.beginPath();
+      ctx.ellipse(vfx.x, vfx.y, (38 + i * 24 + t * 55) * unit, (16 + i * 8) * unit, t * 8 + i, 0, Math.PI * 1.45);
+      ctx.stroke();
+    }
+  } else if (vfx.style === 'wave') {
+    const wx = vfx.x - t * 85 * unit;
+    drawBrushArc(ctx, wx, vfx.y, 70 * unit, Math.PI - 1.05, Math.PI + 1.05, (26 - t * 16) * unit, vfx.color);
+  } else {
+    drawDiagonalBlade(ctx, vfx.x, vfx.y, vfx.angle, (92 + t * 46) * unit, (18 - t * 12) * unit, vfx.color);
+    drawHitFlare(ctx, vfx.x - 16 * unit, vfx.y, 44 * unit * (1 - t * 0.5), vfx.accent, fade);
+  }
+
+  ctx.restore();
 }
 
 function drawBrushArc(
@@ -526,15 +571,17 @@ function drawEnemy(
     charHeightBase * (isBoss ? 1.24 : 0.98) * (spriteCfg.scaleBoost ?? 1);
   const breath = Math.sin(time * (isBoss ? 2.6 : 4.0) + enemy.uid);
   const shakeX = enemy.hurtFlash > 0.05 ? Math.sin(time * 95) * 8 * unit : 0;
-  const x = enemy.x + shakeX;
+  const x = enemy.x + enemy.knockbackX + shakeX;
+  const y = groundY - enemy.yOffset;
+  const airScale = Math.max(0.45, 1 - enemy.yOffset / 240);
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.54)';
+  ctx.fillStyle = `rgba(0, 0, 0, ${0.54 * airScale})`;
   ctx.beginPath();
-  ctx.ellipse(x, groundY + 4 * unit, (isBoss ? 92 : 62) * unit, 13 * unit, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, groundY + 4 * unit, (isBoss ? 92 : 62) * unit * airScale, 13 * unit * airScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (isBoss) {
-    ctx.strokeStyle = hexToRgba(archetype.accentColor, isTelegraph ? 0.78 : 0.3);
+    ctx.strokeStyle = hexToRgba(archetype.accentColor, isTelegraph ? 0.85 : 0.3);
     ctx.lineWidth = isTelegraph ? 3 : 1.6;
     ctx.beginPath();
     ctx.ellipse(
@@ -551,17 +598,17 @@ function drawEnemy(
 
   if (isTelegraph) {
     const pulse = 0.5 + Math.sin(time * 24) * 0.5;
-    ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 + pulse * 0.5})`;
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.5})`;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(x, groundY + 2 * unit, (72 + pulse * 26) * unit, 14 * unit, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, groundY + 2 * unit, (72 + pulse * 28) * unit, 14 * unit, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  const lean = isAttack ? -0.22 : isTelegraph ? 0.12 : 0;
+  const lean = isAttack ? -0.28 : isTelegraph ? 0.16 : enemy.hurtFlash > 0.08 ? 0.2 : 0;
 
   if (sprite) {
-    drawSpriteEntity(ctx, sprite, spriteCfg.url, x, groundY, targetHeight, {
+    drawSpriteEntity(ctx, sprite, spriteCfg.url, x, y, targetHeight, {
       flipX: spriteCfg.flipX,
       lean,
       rotation: 0,
@@ -570,21 +617,21 @@ function drawEnemy(
       flash: enemy.hurtFlash,
       tint: spriteCfg.tint,
       tintAlpha: spriteCfg.tintAlpha,
-      glowColor: isTelegraph ? '#f43f5e' : isBoss ? archetype.accentColor : undefined,
-      glowBlur: isTelegraph ? 22 : isBoss ? 12 : 0,
+      glowColor: isTelegraph ? '#f59e0b' : isAttack ? '#f43f5e' : isBoss ? archetype.accentColor : undefined,
+      glowBlur: isTelegraph ? 22 : isAttack ? 20 : isBoss ? 12 : 0,
     });
   } else {
     ctx.fillStyle = archetype.primaryColor;
-    ctx.fillRect(x - 28, groundY - targetHeight * 0.8, 56, targetHeight * 0.8);
+    ctx.fillRect(x - 28, y - targetHeight * 0.8, 56, targetHeight * 0.8);
   }
 
   if (isTelegraph) {
     ctx.fillStyle = '#09090b';
     ctx.font = `700 ${Math.round(13 * unit)}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('! INCOMING', x + 1, groundY - targetHeight - 10 * unit + 1);
-    ctx.fillStyle = '#fb7185';
-    ctx.fillText('! INCOMING', x, groundY - targetHeight - 10 * unit);
+    ctx.fillText('! COUNTER', x + 1, y - targetHeight - 10 * unit + 1);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('! COUNTER', x, y - targetHeight - 10 * unit);
   }
 }
 
@@ -996,6 +1043,11 @@ function drawParticles(ctx: CanvasRenderingContext2D, particles: Particle[]): vo
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.shape === 'dust') {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size * (1 + (1 - p.life / p.maxLife) * 1.6), 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillStyle = p.color;

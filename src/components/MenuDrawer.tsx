@@ -10,6 +10,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {ACHIEVEMENTS} from '../game/achievements';
 import {LEARN_LESSONS, MODE_INFO, TRAIN_MODES} from '../game/drills';
 import {STAGES} from '../game/enemies';
 import {MOVE_STYLES, SWORD_MOVES} from '../game/moves';
@@ -84,7 +85,7 @@ export function MenuDrawer({
               Typing Master: Sword Dance
             </h2>
             <p className="text-xs text-[#f5f2eb]/60">
-              {SWORD_MOVES.length} Moves · 6 Modes · v1.1.0
+              {SWORD_MOVES.length} Moves · {ACHIEVEMENTS.length} Achievements · v1.2.0
             </p>
           </div>
           <button
@@ -261,10 +262,17 @@ export function MenuDrawer({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span
-                            className="text-xs font-semibold text-[#f5f2eb] truncate"
+                            className={`text-xs font-semibold truncate ${
+                              mv.rare ? 'text-[#fde047]' : 'text-[#f5f2eb]'
+                            }`}
                           >
                             {String(mv.id).padStart(3, '0')}. {mv.name}
                           </span>
+                          {mv.rare && (
+                            <span className="text-[10px] font-semibold text-[#f59e0b] shrink-0">
+                              Rare
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-[#f5f2eb]/55">
                           {mv.style} · Tier {mv.tier} · {mv.damage} DMG
@@ -395,8 +403,8 @@ export function MenuDrawer({
                   {label: 'Best Accuracy', value: `${profile.stats.bestAccuracy}%`},
                   {label: 'High Score', value: profile.stats.highScore.toLocaleString()},
                   {label: 'Max Combo', value: String(profile.stats.maxCombo)},
-                  {label: 'Foes Defeated', value: String(profile.stats.totalDefeated)},
-                  {label: 'Bosses Slain', value: String(profile.stats.bossesDefeated)},
+                  {label: 'Flawless Bosses', value: String(profile.stats.flawlessBosses)},
+                  {label: 'Parries Landed', value: String(profile.stats.totalParries)},
                 ].map((stat) => (
                   <div
                     key={stat.label}
@@ -408,6 +416,39 @@ export function MenuDrawer({
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="pt-2 border-t border-white/10">
+                <div className="text-xs font-semibold text-[#b8925a] mb-2">
+                  Achievements ({profile.stats.unlockedAchievements.length}/{ACHIEVEMENTS.length})
+                </div>
+                <div className="space-y-1.5">
+                  {ACHIEVEMENTS.map((ach) => {
+                    const earned = profile.stats.unlockedAchievements.includes(ach.id);
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg border ${
+                          earned
+                            ? 'bg-[#f59e0b]/10 border-[#f59e0b]/60'
+                            : 'bg-white/[0.02] border-white/10 opacity-75'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#f5f2eb]">{ach.title}</div>
+                          <div className="text-[10px] text-[#f5f2eb]/60">{ach.description}</div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-semibold shrink-0 ml-2 ${
+                            earned ? 'text-[#4ade80]' : 'text-[#f5f2eb]/45'
+                          }`}
+                        >
+                          {earned ? 'Earned' : 'Locked'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="pt-2 border-t border-white/10">

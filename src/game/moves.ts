@@ -12,6 +12,7 @@ interface StyleSpec {
 }
 
 // 6 disciplines × 20 handcrafted techniques = 120 distinct sword moves & attacks.
+// Top-tier finishers and hidden techniques are marked `rare: true` (triggered via flawless streaks & no-mistake finishes).
 const STYLE_SPECS: StyleSpec[] = [
   {
     style: 'Wind Blade',
@@ -213,7 +214,7 @@ const STYLE_SPECS: StyleSpec[] = [
     color: '#f59e0b',
     secondary: '#ef4444',
     sfx: 'ultimate',
-    baseDamage: 48,
+    baseDamage: 52,
     patterns: [
       'eclipse_nova',
       'dimension_cut',
@@ -253,6 +254,7 @@ const STYLE_SPECS: StyleSpec[] = [
 export const SWORD_MOVES: SwordMove[] = STYLE_SPECS.flatMap((spec, styleIdx) =>
   spec.names.map((name, idx) => {
     const id = styleIdx * 20 + idx + 1;
+    const rare = (styleIdx === 5 && idx >= 10) || idx === 19;
     const tier = Math.min(5, Math.floor(idx / 4) + 1 + (styleIdx === 5 ? 1 : 0)) as
       | 1
       | 2
@@ -262,7 +264,7 @@ export const SWORD_MOVES: SwordMove[] = STYLE_SPECS.flatMap((spec, styleIdx) =>
     const pattern = spec.patterns[(idx + styleIdx) % spec.patterns.length];
     const motion = spec.motions[(idx + styleIdx * 2) % spec.motions.length];
     const minCombo = styleIdx === 5 ? 4 + idx * 2 : 0;
-    const damage = Math.round(spec.baseDamage + idx * 2.1 + tier * 5);
+    const damage = Math.round(spec.baseDamage + idx * 2.1 + tier * 5 + (rare ? 22 : 0));
 
     const isFire =
       spec.style === 'Elemental Arts' && /Ember|Flame|Solar|Inferno|Magma|Ash|Skyfire/.test(name);
@@ -271,20 +273,24 @@ export const SWORD_MOVES: SwordMove[] = STYLE_SPECS.flatMap((spec, styleIdx) =>
     const isVolt =
       spec.style === 'Elemental Arts' && /Thunder|Volt|Storm|Spark|Tempest|Plasma/.test(name);
 
-    const color = isFire
-      ? '#fb923c'
-      : isIce
-        ? '#7dd3fc'
-        : isVolt
-          ? '#fde047'
-          : spec.color;
-    const secondaryColor = isFire
+    const color = rare
+      ? '#fde047'
+      : isFire
+        ? '#fb923c'
+        : isIce
+          ? '#7dd3fc'
+          : isVolt
+            ? '#fde047'
+            : spec.color;
+    const secondaryColor = rare
       ? '#dc2626'
-      : isIce
-        ? '#0284c7'
-        : isVolt
-          ? '#a855f7'
-          : spec.secondary;
+      : isFire
+        ? '#dc2626'
+        : isIce
+          ? '#0284c7'
+          : isVolt
+            ? '#a855f7'
+            : spec.secondary;
 
     return {
       id,
@@ -297,20 +303,20 @@ export const SWORD_MOVES: SwordMove[] = STYLE_SPECS.flatMap((spec, styleIdx) =>
       color,
       secondaryColor,
       minCombo,
-      duration: spec.style === 'Sovereign Finishers' ? 0.85 : tier >= 4 ? 0.65 : 0.5,
-      hitstop: spec.style === 'Sovereign Finishers' ? 0.095 : tier >= 3 ? 0.058 : 0.036,
-      shake: spec.style === 'Sovereign Finishers' ? 16 : tier >= 3 ? 9.5 : 5,
-      sfx: spec.sfx,
+      duration: rare ? 0.92 : spec.style === 'Sovereign Finishers' ? 0.8 : tier >= 4 ? 0.62 : 0.48,
+      hitstop: rare ? 0.11 : spec.style === 'Sovereign Finishers' ? 0.085 : tier >= 3 ? 0.055 : 0.036,
+      shake: rare ? 18 : spec.style === 'Sovereign Finishers' ? 14 : tier >= 3 ? 9 : 5,
+      sfx: rare ? 'ultimate' : spec.sfx,
+      rare,
     };
   })
 );
 
 export const MOVE_STYLES: MoveStyle[] = STYLE_SPECS.map((s) => s.style);
 
-// Non-repeating shuffled deck across all 100 standard moves & 20 Sovereign Finishers
-// so every word feels fresh, varied, and cinematic from the very first strike.
 let standardDeck: number[] = [];
 let finisherDeck: number[] = [];
+let rareDeck: number[] = [];
 
 function shuffle(arr: number[]): number[] {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -323,12 +329,20 @@ function shuffle(arr: number[]): number[] {
 export function pickMoveForCombo(
   combo: number,
   _stepIndex: number,
-  isFinisher: boolean
+  mode: 'normal' | 'flawless_special' | 'rare'
 ): SwordMove {
-  if (isFinisher) {
+  if (mode === 'rare') {
+    if (rareDeck.length === 0) {
+      rareDeck = shuffle(SWORD_MOVES.filter((m) => m.rare).map((m) => m.id));
+    }
+    const id = rareDeck.pop()!;
+    return SWORD_MOVES.find((m) => m.id === id) ?? SWORD_MOVES[SWORD_MOVES.length - 1];
+  }
+
+  if (mode === 'flawless_special') {
     if (finisherDeck.length === 0) {
       finisherDeck = shuffle(
-        SWORD_MOVES.filter((m) => m.style === 'Sovereign Finishers').map((m) => m.id)
+        SWORD_MOVES.filter((m) => m.style === 'Sovereign Finishers' && !m.rare).map((m) => m.id)
       );
     }
     const id = finisherDeck.pop()!;
@@ -336,14 +350,12 @@ export function pickMoveForCombo(
   }
 
   if (standardDeck.length === 0) {
-    // Mix all 100 core combat styles fairly so players see diverse choreography immediately
     standardDeck = shuffle(
-      SWORD_MOVES.filter((m) => m.style !== 'Sovereign Finishers').map((m) => m.id)
+      SWORD_MOVES.filter((m) => m.style !== 'Sovereign Finishers' && !m.rare).map((m) => m.id)
     );
   }
   const id = standardDeck.pop()!;
   const base = SWORD_MOVES.find((m) => m.id === id) ?? SWORD_MOVES[0];
-  // Scale high combo strikes dynamically for rewarding combat flow
   if (combo >= 25 && base.tier < 5) {
     return {...base, shake: base.shake + 2};
   }

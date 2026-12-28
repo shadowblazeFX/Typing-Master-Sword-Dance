@@ -69,6 +69,7 @@ export interface SwordMove {
   hitstop: number;
   shake: number;
   sfx: 'swift' | 'pierce' | 'heavy' | 'element' | 'arcane' | 'ultimate';
+  rare?: boolean;
 }
 
 export type EnemyKind = 'soldier' | 'boss';
@@ -138,7 +139,11 @@ export interface PlayerStats {
   totalDefeated: number;
   bossesDefeated: number;
   totalCharsTyped: number;
+  totalParries: number;
+  flawlessBosses: number;
+  rareMovesUsed: number;
   unlockedMoves: number[];
+  unlockedAchievements: string[];
   completedLessons: string[];
   weakKeys: Record<string, number>;
 }
@@ -161,6 +166,9 @@ export interface SessionSummary {
   newMovesUnlocked: number;
   durationSec: number;
   waveReached: number;
+  damageTaken: number;
+  parries: number;
+  flawlessWords: number;
 }
 
 export interface ActiveEnemy {
@@ -170,11 +178,16 @@ export interface ActiveEnemy {
   maxHp: number;
   x: number;
   targetX: number;
-  state: 'idle' | 'approach' | 'telegraph' | 'attack' | 'hurt' | 'dead';
+  yOffset: number;
+  vy: number;
+  knockbackX: number;
+  state: 'idle' | 'approach' | 'telegraph' | 'attack' | 'recover' | 'hurt' | 'dead';
   stateTimer: number;
   attackTimer: number;
+  attackStyle: 'lunge' | 'leap_slam' | 'spin_slash' | 'wave';
   hurtFlash: number;
   shieldCharges: number;
+  hasHitDuringAttack: boolean;
 }
 
 export interface Particle {
@@ -188,7 +201,7 @@ export interface Particle {
   life: number;
   maxLife: number;
   gravity: number;
-  shape: 'spark' | 'petal' | 'ring' | 'ink' | 'shard' | 'ember';
+  shape: 'spark' | 'petal' | 'ring' | 'ink' | 'shard' | 'ember' | 'dust';
   rotation: number;
   vRot: number;
 }
@@ -215,6 +228,17 @@ export interface ActiveVfx {
   duration: number;
   facing: number;
   seed: number;
+}
+
+export interface EnemyAttackVfx {
+  x: number;
+  y: number;
+  color: string;
+  accent: string;
+  angle: number;
+  elapsed: number;
+  duration: number;
+  style: ActiveEnemy['attackStyle'];
 }
 
 export interface Afterimage {

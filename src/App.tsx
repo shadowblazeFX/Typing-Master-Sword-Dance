@@ -6,6 +6,7 @@ import {MenuDrawer} from './components/MenuDrawer';
 import {PauseModal} from './components/PauseModal';
 import {TitleOverlay} from './components/TitleOverlay';
 import {TypingDeck} from './components/TypingDeck';
+import {getAchievement} from './game/achievements';
 import {sound} from './game/audio';
 import {
   generateStreamChunk,
@@ -14,7 +15,7 @@ import {
   TOTAL_DICTIONARY_WORDS,
 } from './game/drills';
 import {BOSS_ARCHETYPES, getStage, pickCampaignEnemy, SOLDIER_ARCHETYPES} from './game/enemies';
-import {pickMoveForCombo} from './game/moves';
+import {pickMoveForCombo, SWORD_MOVES} from './game/moves';
 import {
   prefetchLiveSentences,
   SentenceSource,
@@ -37,6 +38,8 @@ const CAMPAIGN_TOTAL_WAVES = 9;
 
 export default function App() {
   const arenaRef = useRef<ArenaHandle | null>(null);
+  const sessionIdRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [screen, setScreen] = useState<GameScreen>('TITLE');
@@ -54,6 +57,9 @@ export default function App() {
   const [streamText, setStreamText] = useState('');
   const [typedIndex, setTypedIndex] = useState(0);
   const [mistakePulse, setMistakePulse] = useState(0);
+  const [wordHadMistake, setWordHadMistake] = useState(false);
+  const [flawlessStreak, setFlawlessStreak] = useState(0);
+  const [flawlessWords, setFlawlessWords] = useState(0);
   const [sentenceSource, setSentenceSource] = useState<SentenceSource>('local');
 
   const [combo, setCombo] = useState(0);
@@ -62,6 +68,9 @@ export default function App() {
   const [correctChars, setCorrectChars] = useState(0);
   const [errorChars, setErrorChars] = useState(0);
   const [damageDealt, setDamageDealt] = useState(0);
+  const [damageTaken, setDamageTaken] = useState(0);
+  const [waveDamageTaken, setWaveDamageTaken] = useState(0);
+  const [sessionParries, setSessionParries] = useState(0);
   const [enemiesDefeated, setEnemiesDefeated] = useState(0);
   const [movesUsed, setMovesUsed] = useState(0);
   const [newMovesUnlocked, setNewMovesUnlocked] = useState(0);
@@ -70,18 +79,28 @@ export default function App() {
 
   const [lastMoveName, setLastMoveName] = useState('');
   const [lastMoveStyle, setLastMoveStyle] = useState('');
+  const [lastMoveRare, setLastMoveRare] = useState(false);
   const [lastMoveKey, setLastMoveKey] = useState(0);
+  const [achievementToast, setAchievementToast] = useState<{
+    title: string;
+    description: string;
+    key: number;
+  } | null>(null);
 
-  // Sync audio preference
   useEffect(() => {
     sound.setEnabled(profile.prefs.soundEnabled);
   }, [profile.prefs.soundEnabled]);
 
-  // Prefetch live internet sentences immediately at boot
   useEffect(() => {
     const unsub = subscribeSentenceStatus((src) => setSentenceSource(src));
     void prefetchLiveSentences(6);
     return unsub;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   const updateProfile = useCallback((updater: (prev: PlayerProfile) => PlayerProfile) => {
@@ -92,6 +111,33 @@ export default function App() {
     });
   }, []);
 
+  const unlockAchievement = useCallback(
+    (id: string) => {
+      const def = getAchievement(id);
+      if (!def) return;
+      setProfile((prev) => {
+        if (prev.stats.unlockedAchievements.includes(id)) return prev;
+        const next: PlayerProfile = {
+          ...prev,
+          stats: {
+            ...prev.stats,
+            unlockedAchievements: [...prev.stats.unlockedAchievements, id],
+          },
+        };
+        saveProfile(next);
+        setAchievementToast({
+          title: def.title,
+          description: def.description,
+          key: Date.now() + Math.random(),
+        });
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => setAchievementToast(null), 2800);
+        return next;
+      });
+    },
+    []
+  );
+
   const currentStage = useMemo(() => getStage(profile.prefs.stageId), [profile.prefs.stageId]);
   const modeLabel = useMemo(
     () => MODE_INFO.find((m) => m.id === mode)?.label ?? 'Campaign',
@@ -101,7 +147,9 @@ export default function App() {
   const liveWpm = useMemo(() => {
     const minutes = Math.max(0.08, (Date.now() - startedAt) / 60000);
     return Math.round((correctChars / 5) / minutes);
-  }, [correctChars, startedAt]);
+    // Recompute cleanly as chars, words, or waves advance
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [correctChars, wordStep, wave, startedAt]);
 
   const spawnWaveEnemy = useCallback((nextMode: GameMode, nextWave: number) => {
     let archetype: EnemyArchetype;
@@ -124,13 +172,13 @@ export default function App() {
     }
 
     setActiveEnemy(archetype);
+    setWaveDamageTaken(0);
     const maxHp = Math.round(archetype.maxHp * hpMult);
     setEnemyHp(maxHp);
     setEnemyMaxHp(maxHp);
     arenaRef.current?.spawnEnemy(archetype, hpMult);
   }, []);
 
-  // Spawn an iconic Oni Warlord boss behind the title screen + seed preview lines
   useEffect(() => {
     const initial = generateStreamChunk('campaign', {
       step: 0,
@@ -148,6 +196,7 @@ export default function App() {
 
   const startSession = useCallback(
     (targetMode: GameMode = mode) => {
+      sessionIdRef.current += 1;
       setMode(targetMode);
       updateProfile((p) => ({
         ...p,
@@ -166,11 +215,18 @@ export default function App() {
       setCorrectChars(0);
       setErrorChars(0);
       setDamageDealt(0);
+      setDamageTaken(0);
+      setWaveDamageTaken(0);
+      setSessionParries(0);
       setEnemiesDefeated(0);
       setMovesUsed(0);
       setNewMovesUnlocked(0);
+      setWordHadMistake(false);
+      setFlawlessStreak(0);
+      setFlawlessWords(0);
       setLastMoveName('');
       setLastMoveStyle('');
+      setLastMoveRare(false);
       setTypedIndex(0);
       setStartedAt(Date.now());
 
@@ -202,13 +258,26 @@ export default function App() {
   );
 
   const finalizeSession = useCallback(
-    (victory: boolean, overrideWave?: number, overrideDefeated?: number) => {
+    (
+      victory: boolean,
+      overrideWave?: number,
+      overrideDefeated?: number,
+      overrideDamageTaken?: number
+    ) => {
       const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const total = Math.max(1, correctChars + errorChars);
       const accuracy = Math.round((correctChars / total) * 100);
       const wpm = Math.round((correctChars / 5) / Math.max(0.1, durationSec / 60));
       const finalDefeated = overrideDefeated ?? enemiesDefeated;
       const finalWave = overrideWave ?? wave;
+      const finalDmgTaken = overrideDamageTaken ?? damageTaken;
+
+      if (victory && mode === 'campaign' && finalDmgTaken === 0) {
+        unlockAchievement('campaign_ghost');
+      }
+      if (wpm >= 60 && finalDefeated >= 1) {
+        unlockAchievement('speed_demon');
+      }
 
       setSummary({
         victory,
@@ -223,6 +292,9 @@ export default function App() {
         newMovesUnlocked,
         durationSec,
         waveReached: finalWave,
+        damageTaken: finalDmgTaken,
+        parries: sessionParries,
+        flawlessWords,
       });
       setScreen('SUMMARY');
 
@@ -241,14 +313,18 @@ export default function App() {
     [
       correctChars,
       damageDealt,
+      damageTaken,
       enemiesDefeated,
       errorChars,
+      flawlessWords,
       maxCombo,
       mode,
       movesUsed,
       newMovesUnlocked,
       score,
+      sessionParries,
       startedAt,
+      unlockAchievement,
       updateProfile,
       wave,
     ]
@@ -256,10 +332,21 @@ export default function App() {
 
   const handleEnemyDefeated = useCallback(
     (archetype: EnemyArchetype) => {
+      const currentSession = sessionIdRef.current;
       sound.playEnemyDefeat(archetype.kind === 'boss');
       const nextDefeated = enemiesDefeated + 1;
       setEnemiesDefeated(nextDefeated);
-      setScore((s) => s + (archetype.kind === 'boss' ? 500 : 120));
+      setScore((s) => s + (archetype.kind === 'boss' ? 600 : 140));
+
+      // No-damage wave / Boss Monster achievements!
+      const noDmgWave = mode !== 'zen' && waveDamageTaken === 0;
+      if (noDmgWave) {
+        unlockAchievement('untouchable_wave');
+        setScore((s) => s + (archetype.kind === 'boss' ? 400 : 100));
+        if (archetype.kind === 'boss') {
+          unlockAchievement('boss_flawless');
+        }
+      }
 
       updateProfile((p) => ({
         ...p,
@@ -267,15 +354,25 @@ export default function App() {
           ...p.stats,
           totalDefeated: p.stats.totalDefeated + 1,
           bossesDefeated: p.stats.bossesDefeated + (archetype.kind === 'boss' ? 1 : 0),
+          flawlessBosses:
+            p.stats.flawlessBosses + (archetype.kind === 'boss' && noDmgWave ? 1 : 0),
         },
       }));
 
       if (mode === 'campaign' && wave >= CAMPAIGN_TOTAL_WAVES) {
-        window.setTimeout(() => finalizeSession(true, wave, nextDefeated), 480);
+        window.setTimeout(() => {
+          if (sessionIdRef.current === currentSession) {
+            finalizeSession(true, wave, nextDefeated, damageTaken);
+          }
+        }, 520);
         return;
       }
       if (mode === 'boss_rush' && wave >= BOSS_ARCHETYPES.length) {
-        window.setTimeout(() => finalizeSession(true, wave, nextDefeated), 480);
+        window.setTimeout(() => {
+          if (sessionIdRef.current === currentSession) {
+            finalizeSession(true, wave, nextDefeated, damageTaken);
+          }
+        }, 520);
         return;
       }
 
@@ -285,55 +382,103 @@ export default function App() {
         setPlayerHp((hp) => Math.min(PLAYER_MAX_HP, hp + 22));
       }
       window.setTimeout(() => {
-        spawnWaveEnemy(mode, nextWave);
-      }, 360);
+        if (sessionIdRef.current === currentSession) {
+          spawnWaveEnemy(mode, nextWave);
+        }
+      }, 420);
     },
-    [enemiesDefeated, finalizeSession, mode, spawnWaveEnemy, updateProfile, wave]
+    [
+      damageTaken,
+      enemiesDefeated,
+      finalizeSession,
+      mode,
+      spawnWaveEnemy,
+      unlockAchievement,
+      updateProfile,
+      wave,
+      waveDamageTaken,
+    ]
   );
 
   const handlePlayerDamaged = useCallback(
     (dmg: number) => {
       if (mode === 'zen' || screen !== 'PLAYING' || menuOpen) return;
+      const currentSession = sessionIdRef.current;
       sound.playPlayerHurt();
       setCombo(0);
+      setFlawlessStreak(0);
+      setWordHadMistake(true);
+      setDamageTaken((d) => d + dmg);
+      setWaveDamageTaken((d) => d + dmg);
+
       setPlayerHp((prev) => {
         const next = Math.max(0, prev - dmg);
         if (next <= 0) {
-          window.setTimeout(() => finalizeSession(false), 320);
+          window.setTimeout(() => {
+            if (sessionIdRef.current === currentSession) {
+              finalizeSession(false, wave, enemiesDefeated, damageTaken + dmg);
+            }
+          }, 340);
         }
         return next;
       });
     },
-    [finalizeSession, menuOpen, mode, screen]
+    [damageTaken, enemiesDefeated, finalizeSession, menuOpen, mode, screen, wave]
   );
 
   const executeMove = useCallback(
-    (move: SwordMove, isFinisher: boolean, dmgOverride?: number) => {
-      const dmg = dmgOverride ?? Math.round(move.damage * (1 + Math.min(combo, 30) * 0.03));
+    (move: SwordMove, tierLabel: 'normal' | 'flawless_special' | 'rare', dmgOverride?: number) => {
+      const mult = tierLabel === 'rare' ? 1.55 : tierLabel === 'flawless_special' ? 1.35 : 1.0;
+      const dmg =
+        dmgOverride ?? Math.round(move.damage * mult * (1 + Math.min(combo, 30) * 0.03));
+
       sound.playMove(move.sfx);
       setLastMoveName(move.name);
-      setLastMoveStyle(`${move.style} · ${move.damage} DMG`);
+      setLastMoveRare(Boolean(move.rare || tierLabel === 'rare'));
+      setLastMoveStyle(
+        tierLabel === 'rare'
+          ? `Rare Mythic Art · ${dmg} DMG`
+          : tierLabel === 'flawless_special'
+            ? `Flawless Special · ${dmg} DMG`
+            : `${move.style} · ${dmg} DMG`
+      );
       setLastMoveKey((k) => k + 1);
       setMovesUsed((c) => c + 1);
       setDamageDealt((d) => d + dmg);
       setScore((s) => s + dmg * 2);
 
-      if (!profile.stats.unlockedMoves.includes(move.id)) {
-        setNewMovesUnlocked((n) => n + 1);
-        updateProfile((p) => ({
+      if (move.rare || tierLabel === 'rare') {
+        unlockAchievement('rare_execution');
+      }
+
+      updateProfile((p) => {
+        const already = p.stats.unlockedMoves.includes(move.id);
+        const nextUnlocked = already ? p.stats.unlockedMoves : [...p.stats.unlockedMoves, move.id];
+        if (!already) setNewMovesUnlocked((n) => n + 1);
+        if (nextUnlocked.length >= 50) unlockAchievement('codex_50');
+        if (nextUnlocked.length >= SWORD_MOVES.length) unlockAchievement('codex_120');
+
+        return {
           ...p,
           stats: {
             ...p.stats,
-            unlockedMoves: p.stats.unlockedMoves.includes(move.id)
-              ? p.stats.unlockedMoves
-              : [...p.stats.unlockedMoves, move.id],
+            unlockedMoves: nextUnlocked,
+            rareMovesUsed: p.stats.rareMovesUsed + (move.rare ? 1 : 0),
           },
-        }));
-      }
+        };
+      });
 
-      arenaRef.current?.triggerStrike(move, dmg, isFinisher);
+      const res = arenaRef.current?.triggerStrike(move, dmg, tierLabel);
+      if (res?.parried) {
+        setSessionParries((sp) => sp + 1);
+        updateProfile((p) => {
+          const totalParries = p.stats.totalParries + 1;
+          if (totalParries >= 5) unlockAchievement('parry_master');
+          return {...p, stats: {...p.stats, totalParries}};
+        });
+      }
     },
-    [combo, profile.stats.unlockedMoves, updateProfile]
+    [combo, unlockAchievement, updateProfile]
   );
 
   const handleCharInput = useCallback(
@@ -353,7 +498,6 @@ export default function App() {
         setCorrectChars((c) => c + 1);
         setTypedIndex(nextIdx);
 
-        // Keep continuous Monkeytype stream topped up with fresh internet sentences / 3,400+ words!
         if (streamText.length - nextIdx < 80) {
           const nextStep = chunkStep + 1;
           setChunkStep(nextStep);
@@ -366,14 +510,30 @@ export default function App() {
           setStreamText((prev) => `${prev} ${extra}`);
         }
 
-        // Finishing every word (pressing space or punctuation boundary) unleashes one of 108 Sword Moves!
         const isWordBreak = expected === ' ' || expected === '.' || expected === ',';
         if (isWordBreak) {
           const nextWordStep = wordStep + 1;
           setWordStep(nextWordStep);
-          const isFinisher = nextWordStep % 4 === 0;
-          const move = pickMoveForCombo(nextCombo, nextWordStep, isFinisher);
-          executeMove(move, isFinisher);
+
+          // Special move when finishing a word with ZERO mistakes; Rare Mythic Art at 3x flawless streak!
+          let tierLabel: 'normal' | 'flawless_special' | 'rare' = 'normal';
+          if (!wordHadMistake) {
+            const nextFlawless = flawlessStreak + 1;
+            setFlawlessStreak(nextFlawless);
+            setFlawlessWords((fw) => fw + 1);
+            if (nextFlawless >= 5) unlockAchievement('flawless_streak_5');
+            if (nextFlawless % 3 === 0) {
+              tierLabel = 'rare';
+            } else {
+              tierLabel = 'flawless_special';
+            }
+          } else {
+            setFlawlessStreak(0);
+          }
+          setWordHadMistake(false);
+
+          const move = pickMoveForCombo(nextCombo, nextWordStep, tierLabel);
+          executeMove(move, tierLabel);
 
           if (mode === 'learn' && nextWordStep >= 10) {
             const lesson = LEARN_LESSONS.find((l) => l.id === profile.prefs.learnLessonId);
@@ -388,7 +548,6 @@ export default function App() {
             }
           }
         } else {
-          // Every single keystroke fires a rapid crisp blade slash + sparks
           sound.playKeyStrike(nextCombo);
           arenaRef.current?.triggerQuickSlash('#fde68a');
           setScore((s) => s + 10);
@@ -396,6 +555,8 @@ export default function App() {
       } else {
         sound.playError();
         setCombo(0);
+        setFlawlessStreak(0);
+        setWordHadMistake(true);
         setErrorChars((e) => e + 1);
         setMistakePulse((m) => m + 1);
         if (/^[a-z]$/.test(expected)) {
@@ -416,6 +577,7 @@ export default function App() {
       chunkStep,
       combo,
       executeMove,
+      flawlessStreak,
       menuOpen,
       mode,
       profile.prefs.learnLessonId,
@@ -425,12 +587,13 @@ export default function App() {
       screen,
       streamText,
       typedIndex,
+      unlockAchievement,
       updateProfile,
+      wordHadMistake,
       wordStep,
     ]
   );
 
-  // Global physical keyboard listener
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -467,18 +630,22 @@ export default function App() {
     updateProfile((p) => ({...p, prefs: {...p.prefs, touchKeypad: !p.prefs.touchKeypad}}));
   };
 
+  // Fixed bug: previewing a move from the Codex no longer corrupts Title screen state!
   const handlePreviewMove = (move: SwordMove) => {
-    if (screen === 'TITLE' || screen === 'PAUSED') {
-      setScreen('PLAYING');
+    if (screen === 'TITLE') {
+      sound.playMove(move.sfx);
+      arenaRef.current?.triggerStrike(move, 0, move.rare ? 'rare' : 'flawless_special');
+      return;
     }
-    executeMove(move, move.style === 'Sovereign Finishers', 18);
+    if (screen === 'PAUSED') setScreen('PLAYING');
+    executeMove(move, move.rare ? 'rare' : move.style === 'Sovereign Finishers' ? 'flawless_special' : 'normal', 18);
   };
 
   const isPaused = screen === 'PAUSED' || menuOpen;
 
   return (
     <main className="relative w-full h-[100dvh] flex flex-col overflow-hidden bg-[#0a0d12]">
-      {/* Strictly ONLY 2 buttons at the top corners for a clean mobile interface */}
+      {/* Strictly ONLY 2 buttons at top corners for a clean mobile interface */}
       <button
         type="button"
         onClick={() => setMenuOpen(true)}
@@ -501,7 +668,7 @@ export default function App() {
         <Pause className="w-5 h-5" />
       </button>
 
-      {/* Upper 2/3: Swordsman vs Soldiers & Boss Monsters PC-Game Combat Arena */}
+      {/* Upper 2/3: True-Contact Fighting Game Arena */}
       <section className="flex-[2] min-h-0 w-full">
         <ArenaCanvas
           ref={arenaRef}
@@ -521,7 +688,9 @@ export default function App() {
           wpm={liveWpm}
           lastMoveName={lastMoveName}
           lastMoveStyle={lastMoveStyle}
+          lastMoveRare={lastMoveRare}
           lastMoveKey={lastMoveKey}
+          achievementToast={achievementToast}
           showHud={screen === 'PLAYING' || screen === 'PAUSED'}
           onPlayerDamaged={handlePlayerDamaged}
           onEnemyDefeated={handleEnemyDefeated}
@@ -532,7 +701,7 @@ export default function App() {
         />
       </section>
 
-      {/* Lower 1/3: Monkeytype-Style Full-Line Scrolling Typing Deck (1cm Default Height) */}
+      {/* Lower 1/3: Bold Single-Line 2x-Tall Horizontal Scrolling Typing Bar */}
       <section className="flex-[1] min-h-0 w-full">
         <TypingDeck
           text={streamText}
@@ -540,6 +709,7 @@ export default function App() {
           fontSizeCm={profile.prefs.fontSizeCm}
           mode={mode}
           mistakePulse={mistakePulse}
+          flawlessStreak={flawlessStreak}
           touchKeypad={profile.prefs.touchKeypad}
           disabled={screen !== 'PLAYING' || menuOpen}
           sentenceSource={sentenceSource}
